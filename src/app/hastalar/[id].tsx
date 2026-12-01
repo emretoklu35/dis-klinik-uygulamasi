@@ -20,6 +20,7 @@ import { isActive } from '@/features/appointments/utils';
 import { usePatient, useTreatmentPlans, useTreatmentSummaries } from '@/features/patients/hooks';
 import { MedicalCard } from '@/features/patients/medical-card';
 import { PatientMessagesCard } from '@/features/patients/patient-messages';
+import { DocumentsCard } from '@/features/patients/documents-card';
 import { PrefsCard } from '@/features/patients/prefs-card';
 import { TreatmentPlansTab } from '@/features/patients/treatment-plans';
 import { PaymentsCard } from '@/features/payments/payments-card';
@@ -524,7 +525,23 @@ export default function PatientDetailScreen() {
               </Card>
             ) : null}
 
-            <PrefsCard key={patient.id} patient={patient} onSaved={reload} style={gridItem} />
+            {/* Onam başka yerden (belge yükleme) değişirse kart yeniden kurulur */}
+            <PrefsCard
+              key={`${patient.id}-${patient.prefs.kvkkSignedAt ?? ''}`}
+              patient={patient}
+              onSaved={reload}
+              style={gridItem}
+            />
+
+            {can('belge.oku') ? (
+              <DocumentsCard
+                key={`belge-${patient.id}`}
+                patientId={patient.id}
+                patientName={fullName(patient)}
+                onChanged={reload}
+                style={gridItem}
+              />
+            ) : null}
 
             {can('gorev.oku') ? (
               <PatientTasksCard

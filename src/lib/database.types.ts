@@ -595,6 +595,44 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"patient_documents": {
+                  Row: {
+                    "clinic_id": string,"id": string,"kind": string,"note": string | null,"paths": (string)[],"patient_id": string,"signed_on": string,"title": string | null,"uploaded_at": string,"uploaded_by": string,"void_reason": string | null,"voided_at": string | null,"voided_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"id": string,"kind": string,"note"?: string | null,"paths": (string)[],"patient_id": string,"signed_on": string,"title"?: string | null,"uploaded_at"?: string,"uploaded_by": string,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Update: {
+                    "clinic_id"?: string,"id"?: string,"kind"?: string,"note"?: string | null,"paths"?: (string)[],"patient_id"?: string,"signed_on"?: string,"title"?: string | null,"uploaded_at"?: string,"uploaded_by"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "patient_documents_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "patient_documents_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "patient_documents_clinic_id_uploaded_by_fkey"
+      columns: ["clinic_id","uploaded_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "patient_documents_clinic_id_voided_by_fkey"
+      columns: ["clinic_id","voided_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"patient_medical": {
                   Row: {
                     "allergies": (string)[],"clinic_id": string,"clinical_notes": string | null,"conditions": (string)[],"patient_id": string,"updated_at": string
@@ -1284,6 +1322,9 @@ isOneToOne: false
             "add_attendance":
 { Args: { "p_in": string,"p_member": string,"p_out": string,"p_reason": string }; Returns: string
                            },
+"add_patient_document":
+{ Args: { "p_clinic": string,"p_document": string,"p_kind": string,"p_note": string,"p_paths": (string)[],"p_patient": string,"p_signed_on": string,"p_title": string }; Returns: string
+                           },
 "add_treatment_expense":
 { Args: { "p_amount_original": number,"p_currency": string,"p_description": string,"p_lab": string,"p_lab_name": string,"p_rate": number,"p_treatment": string }; Returns: string
                            },
@@ -1466,6 +1507,9 @@ isOneToOne: false
                            },
 "unlock_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
+                           },
+"void_patient_document":
+{ Args: { "p_document": string,"p_reason": string }; Returns: undefined
                            },
 "work_inbox":
 { Args: { "p_clinic": string }; Returns: {

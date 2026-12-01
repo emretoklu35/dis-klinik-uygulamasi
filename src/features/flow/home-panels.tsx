@@ -13,6 +13,7 @@ import { visitTypeLabels } from '@/features/appointments/clinic';
 import type { Appointment } from '@/features/appointments/types';
 import { startTime } from '@/features/appointments/utils';
 import { useClinicSession } from '@/features/session/session-context';
+import { todayKey } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
 import {
@@ -21,8 +22,10 @@ import {
   minutesInStage,
   nextFlow,
   setFlow,
+  useInboxPatients,
   useWorkInbox,
   type FlowStage,
+  type InboxPatient,
 } from './flow';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -210,6 +213,8 @@ type InboxItem = {
   sub: string;
   cta: string;
   href: Href;
+  /** Ad ad hastalar: her birine tıklayınca hasta sayfası açılır */
+  people?: InboxPatient[];
 };
 
 const toneStyle = {
@@ -222,6 +227,7 @@ const toneStyle = {
 export function WorkInbox() {
   const router = useRouter();
   const { data, loading } = useWorkInbox();
+  const { data: people } = useInboxPatients();
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
@@ -237,15 +243,17 @@ export function WorkInbox() {
     sub: 'Bugün ve yarın · arayın ya da mesaj atın',
     cta: 'Takvim',
     href: '/takvim',
+    people: people.unconfirmed,
   });
   add(data.missingKvkk, {
     key: 'kvkk',
     icon: 'document-text-outline',
     tone: 'danger',
     title: (n) => `${n} hastanın KVKK onamı eksik`,
-    sub: 'Bugün ya da yarın gelecek hastalar',
+    sub: 'Hastanın sayfasında "Formlar ve izinler"den işaretleyin',
     cta: 'Hastalar',
     href: '/hastalar',
+    people: people.kvkk,
   });
   add(data.requests, {
     key: 'talep',
@@ -314,31 +322,60 @@ export function WorkInbox() {
       {items.map((it) => {
         const t = toneStyle[it.tone];
         return (
-          <Pressable
-            key={it.key}
-            onPress={() => router.push(it.href)}
-            accessibilityRole="link"
-            accessibilityLabel={`${it.title}. ${it.cta}`}
-            style={({ hovered, pressed }) => [
-              styles.inboxRow,
-              (hovered || pressed) && { backgroundColor: '#FAFBFA' },
-            ]}>
-            <View style={[styles.inboxIcon, { backgroundColor: t.bg }]}>
-              <Ionicons name={it.icon} size={17} color={t.fg} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.inboxTitle}>{it.title}</Text>
-              <Text style={styles.inboxSub} numberOfLines={1}>
-                {it.sub}
-              </Text>
-            </View>
-            <Text style={styles.inboxCta}>{it.cta} ›</Text>
-          </Pressable>
+          <View key={it.key} style={styles.inboxItem}>
+            <Pressable
+              onPress={() => router.push(it.href)}
+              accessibilityRole="link"
+              accessibilityLabel={`${it.title}. ${it.cta}`}
+              style={({ hovered, pressed }) => [
+                styles.inboxRow,
+                (hovered || pressed) && { backgroundColor: '#FAFBFA' },
+              ]}>
+              <View style={[styles.inboxIcon, { backgroundColor: t.bg }]}>
+                <Ionicons name={it.icon} size={17} color={t.fg} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.inboxTitle}>{it.title}</Text>
+                <Text style={styles.inboxSub} numberOfLines={1}>
+                  {it.sub}
+                </Text>
+              </View>
+              <Text style={styles.inboxCta}>{it.cta} ›</Text>
+            </Pressable>
+            {it.people?.length ? (
+              <View style={styles.people}>
+                {it.people.slice(0, 6).map((p) => (
+                  <Pressable
+                    key={p.appointmentId}
+                    onPress={() =>
+                      router.push({ pathname: '/hastalar/[id]', params: { id: p.patientId } })
+                    }
+                    accessibilityRole="link"
+                    accessibilityLabel={`${p.name}, ${dayLabel(p.start)} ${p.start.slice(11, 16)}`}
+                    style={({ hovered, pressed }) => [
+                      styles.person,
+                      (hovered || pressed) && { borderColor: t.fg },
+                    ]}>
+                    <Text style={styles.personName}>{p.name}</Text>
+                    <Text style={[styles.personTime, tabular]}>
+                      {dayLabel(p.start)} {p.start.slice(11, 16)}
+                    </Text>
+                  </Pressable>
+                ))}
+                {it.people.length > 6 ? (
+                  <Text style={styles.personMore}>+{it.people.length - 6} hasta daha</Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
         );
       })}
     </View>
   );
 }
+
+/** "Bugün" / "Yarın" (iş kutusu yalnızca bu iki günü gösterir) */
+const dayLabel = (local: string) => (local.slice(0, 10) === todayKey() ? 'Bugün' : 'Yarın');
 
 const styles = StyleSheet.create({
   card: {
@@ -426,6 +463,22 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontFamily: Fonts.bodyBold, color: '#FFFFFF' },
   allGood: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   allGoodText: { fontSize: 14, color: Colors.textSecondary },
+  inboxItem: { borderTopWidth: 1, borderTopColor: '#F0F3F2', paddingBottom: 4 },
+  people: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 52, paddingBottom: 8 },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  personName: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
+  personTime: { fontSize: 12, color: Colors.textSecondary },
+  personMore: { fontSize: 12, color: Colors.textSecondary, alignSelf: 'center' },
   inboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -433,8 +486,6 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingVertical: 8,
     paddingHorizontal: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#F0F3F2',
     borderRadius: 8,
   },
   inboxIcon: {

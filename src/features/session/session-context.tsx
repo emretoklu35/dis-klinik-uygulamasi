@@ -51,6 +51,8 @@ export type Permission =
   | 'randevu.yaz'
   | 'gorev.oku'
   | 'gorev.yaz'
+  | 'belge.oku'
+  | 'belge.yaz'
   | 'denetim.oku'
   | 'not.oku'
   | 'not.yaz'

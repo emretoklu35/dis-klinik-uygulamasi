@@ -270,7 +270,7 @@ export function WorkInbox() {
     icon: 'document-text-outline',
     tone: 'danger',
     title: (n) => `${n} hastanın KVKK onamı eksik`,
-    sub: 'Hastanın sayfasında "Formlar ve izinler"den işaretleyin',
+    sub: 'İmzalı formu hastanın sayfasında "Belgeler"den yükleyin',
     cta: 'Hastalar',
     href: '/hastalar',
     people: people.kvkk,

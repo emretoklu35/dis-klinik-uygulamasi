@@ -95,13 +95,13 @@ export type MediaRequest = {
 };
 
 /** Tahmin edilemeyen, hasta bilgisi içermeyen dosya adı. */
-function randomName() {
+export function randomName() {
   const rnd = () => Math.random().toString(36).slice(2, 10);
   return `${Date.now().toString(36)}-${rnd()}${rnd()}`;
 }
 
 /** Küçültür (en fazla 2000 px) ve JPEG olarak yeniden kodlar; gömülü bilgiler bu sırada silinir. */
-async function prepareImage(uri: string, width?: number) {
+export async function prepareImage(uri: string, width?: number) {
   const ctx = ImageManipulator.manipulate(uri);
   if (!width || width > MAX_SIDE) ctx.resize({ width: MAX_SIDE });
   const rendered = await ctx.renderAsync();

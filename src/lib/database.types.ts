@@ -517,6 +517,44 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"next_visits": {
+                  Row: {
+                    "after_days": number,"booked_appointment_id": string | null,"booked_at": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"doctor_member_id": string,"duration_min": number,"from_appointment": string | null,"id": string,"note": string | null,"patient_id": string,"procedure": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "after_days": number,"booked_appointment_id"?: string | null,"booked_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"clinic_id": string,"created_at"?: string,"created_by"?: string | null,"doctor_member_id": string,"duration_min": number,"from_appointment"?: string | null,"id"?: string,"note"?: string | null,"patient_id": string,"procedure": string
+                  }
+                  Update: {
+                    "after_days"?: number,"booked_appointment_id"?: string | null,"booked_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string | null,"doctor_member_id"?: string,"duration_min"?: number,"from_appointment"?: string | null,"id"?: string,"note"?: string | null,"patient_id"?: string,"procedure"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "next_visits_clinic_id_created_by_fkey"
+      columns: ["clinic_id","created_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "next_visits_clinic_id_doctor_member_id_fkey"
+      columns: ["clinic_id","doctor_member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "next_visits_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "next_visits_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"note_phrases": {
                   Row: {
                     "clinic_id": string,"created_at": string,"id": string,"member_id": string,"text": string
@@ -1380,6 +1418,9 @@ isOneToOne: false
 "cancel_lab_statement":
 { Args: { "p_reason": string,"p_statement": string }; Returns: undefined
                            },
+"cancel_next_visit":
+{ Args: { "p_next": string,"p_reason": string }; Returns: undefined
+                           },
 "cancel_payment_plan":
 { Args: { "p_plan": string,"p_reason": string }; Returns: undefined
                            },
@@ -1526,6 +1567,9 @@ isOneToOne: false
                            },
 "set_message_automation":
 { Args: { "p_clinic": string,"p_enabled": boolean,"p_kind": string }; Returns: undefined
+                           },
+"set_next_visit":
+{ Args: { "p_after_days": number,"p_appointment": string,"p_duration": number,"p_note": string,"p_procedure": string }; Returns: string
                            },
 "set_routine_active":
 { Args: { "p_active": boolean,"p_routine": string }; Returns: undefined

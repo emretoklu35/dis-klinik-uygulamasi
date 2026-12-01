@@ -12,6 +12,7 @@ import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { visitTypeLabels } from '@/features/appointments/clinic';
 import type { Appointment } from '@/features/appointments/types';
 import { startTime } from '@/features/appointments/utils';
+import { nextVisitSummary, useOpenNextVisits } from '@/features/appointments/next-visits';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
 import { todayKey } from '@/lib/dates';
@@ -51,6 +52,8 @@ export function FlowBoard({
     null,
   );
   const canMove = can('hasta.akis');
+  const { data: nextVisits } = useOpenNextVisits();
+  const nextByAppt = new Map(nextVisits.map((n) => [n.fromAppointment, n]));
 
   const live = appointments.filter((a) => a.status !== 'iptal' && a.status !== 'gelmedi');
   const done = live.filter((a) => flowStage(a) === 'cikti').length;
@@ -172,6 +175,33 @@ export function FlowBoard({
                         </Text>
                       ) : null}
                     </Pressable>
+                    {stage.key === 'odeme' && nextByAppt.get(a.id) ? (
+                      <View style={styles.nextVisit}>
+                        <Text style={styles.nextVisitLabel}>Sonraki seans</Text>
+                        <Text style={styles.nextVisitText} numberOfLines={2}>
+                          {nextVisitSummary(nextByAppt.get(a.id)!)}
+                        </Text>
+                        {can('randevu.yaz') && a.patientId ? (
+                          <Pressable
+                            onPress={() =>
+                              router.push({
+                                pathname: '/takvim/yeni',
+                                params: {
+                                  patientId: a.patientId!,
+                                  sonraki: nextByAppt.get(a.id)!.id,
+                                },
+                              })
+                            }
+                            accessibilityRole="button"
+                            style={({ pressed, hovered }) => [
+                              styles.nextVisitBtn,
+                              (pressed || hovered) && { opacity: 0.85 },
+                            ]}>
+                            <Text style={styles.nextVisitBtnText}>Randevu ver</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ) : null}
                     {canMove && next ? (
                       <Pressable
                         onPress={() => advance(a)}
@@ -429,6 +459,24 @@ export function WorkInbox() {
 const dayLabel = (local: string) => (local.slice(0, 10) === todayKey() ? 'Bugün' : 'Yarın');
 
 const styles = StyleSheet.create({
+  nextVisit: {
+    gap: 4,
+    marginTop: 6,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#EEF2FB',
+  },
+  nextVisitLabel: { fontSize: 11, fontWeight: '700', color: '#1E4FBF', textTransform: 'uppercase' },
+  nextVisitText: { fontSize: 12, color: Colors.text },
+  nextVisitBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 7,
+    backgroundColor: '#1E4FBF',
+  },
+  nextVisitBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 16,

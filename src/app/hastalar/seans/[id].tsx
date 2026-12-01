@@ -30,6 +30,12 @@ import {
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { visitTypeLabels } from '@/features/appointments/clinic';
 import { useAppointment } from '@/features/appointments/hooks';
+import {
+  NEXT_AFTER,
+  NEXT_DURATIONS,
+  nextVisitRepository,
+  nextVisitSummary,
+} from '@/features/appointments/next-visits';
 import { costRepository } from '@/features/costs/costs';
 import { closeVisit, isVisitClosed, usePatientNotes } from '@/features/notes/notes';
 import { Odontogram } from '@/features/notes/odontogram';
@@ -52,14 +58,6 @@ type Extra = {
   amount?: number;
 };
 type Usage = { itemId: string; quantity: number; lotNo?: string };
-
-const FOLLOW_UPS: { label: string; days: number }[] = [
-  { label: '1 hafta', days: 7 },
-  { label: '2 hafta', days: 14 },
-  { label: '1 ay', days: 30 },
-  { label: '3 ay', days: 90 },
-  { label: '6 ay', days: 180 },
-];
 
 /** Tedavi adına en iyi uyan fiyat listesi kalemi ("Kanal tedavisi (1. seans)" → "Kanal tedavisi") */
 function matchPrice(procedure: string, prices: PriceItem[]) {
@@ -101,9 +99,13 @@ export default function CloseVisitScreen() {
   const [important, setImportant] = useState(false);
   const [followTitle, setFollowTitle] = useState('');
   const [followDays, setFollowDays] = useState<number | null>(null);
+  const [followDuration, setFollowDuration] = useState(30);
+  const [followNote, setFollowNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ dueDate?: string } | null>(null);
+  const [result, setResult] = useState<{
+    next?: { summary: string; day: string; id?: string };
+  } | null>(null);
 
   if (!can('seans.kapat')) {
     return (
@@ -252,7 +254,8 @@ export default function CloseVisitScreen() {
     if (missingLot) return setError('Parti takipli malzemede hangi partinin kullanıldığını seçin.');
     if (doneList.length === 0 && extras.length === 0 && !body.trim())
       return setError('Yapılan bir işlem işaretleyin ya da seans notu yazın.');
-    const dueDate = followDays ? addDays(todayKey(), followDays) : undefined;
+    const wantsNext = !!followTitle.trim();
+    if (wantsNext && followDays === null) return setError('Sonraki seans için “ne zaman” seçin.');
     setSaving(true);
     setError(null);
     try {
@@ -273,14 +276,20 @@ export default function CloseVisitScreen() {
         })),
         stock: usage,
         note: { body, teeth, important },
-        followUp: followTitle.trim()
-          ? {
-              title: followTitle.trim(),
-              taskTitle: `${fullName(patient)}: ${followTitle.trim()}`,
-              dueDate,
-            }
-          : undefined,
       });
+      // Sonraki seans (resepsiyon çıkışta randevu verir). Kaydedilemezse seans yine kapanmıştır.
+      let nextId: string | undefined;
+      if (wantsNext && followDays !== null) {
+        await nextVisitRepository
+          .set(appt.id, {
+            procedure: followTitle.trim(),
+            afterDays: followDays,
+            durationMin: followDuration,
+            note: followNote,
+          })
+          .then((id) => (nextId = id))
+          .catch(() => undefined);
+      }
       // Kullanılan malzemeyi tedaviye bağla (tedavi kârlılığında malzeme maliyeti olarak görünür).
       // Bağlanamazsa seans yine kapanmış sayılır; yalnızca maliyet eksik kalır.
       if (doneList.length > 0 && usage.length > 0) {
@@ -297,7 +306,20 @@ export default function CloseVisitScreen() {
           )
           .catch(() => undefined);
       }
-      setResult({ dueDate: followTitle.trim() ? dueDate : undefined });
+      setResult({
+        next:
+          wantsNext && followDays !== null
+            ? {
+                summary: nextVisitSummary({
+                  procedure: followTitle.trim(),
+                  afterDays: followDays,
+                  durationMin: followDuration,
+                }),
+                day: addDays(todayKey(), followDays),
+                id: nextId,
+              }
+            : undefined,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Seans kapatılamadı.');
     } finally {
@@ -318,17 +340,34 @@ export default function CloseVisitScreen() {
             icon="checkmark-circle-outline"
             title="Seans kapatıldı"
             text="Tedaviler, ücretler, kullanılan malzemeler ve seans notu kaydedildi.">
+            {result.next ? (
+              <View style={styles.nextBox}>
+                <Text style={styles.nextTitle}>
+                  {result.next.id
+                    ? 'Sonraki seans resepsiyona iletildi'
+                    : 'Sonraki seans kaydedilemedi'}
+                </Text>
+                <Text style={styles.muted}>
+                  {result.next.summary} · {formatDayLong(result.next.day)} civarı
+                </Text>
+                {result.next.id ? (
+                  <Text style={styles.muted}>
+                    Hasta çıkışta resepsiyona uğradığında bu bilgiyle randevusu verilir.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
             <View style={styles.actions}>
-              {result.dueDate && can('randevu.yaz') ? (
+              {result.next?.id && can('randevu.yaz') ? (
                 <Button
-                  label="Sonraki randevuyu ver"
+                  label="Randevuyu şimdi ver"
                   icon="calendar-outline"
                   variant="secondary"
                   onPress={() =>
                     router.push(
                       {
                         pathname: '/takvim/yeni',
-                        params: { patientId: patient.id, date: result.dueDate! },
+                        params: { patientId: patient.id, sonraki: result.next!.id! },
                       },
                       { withAnchor: true },
                     )
@@ -656,8 +695,11 @@ export default function CloseVisitScreen() {
         </View>
       </Card>
 
-      {/* 4. Sonraki adım */}
-      <Card title="4. Sonraki adım">
+      {/* 4. Sonraki seans */}
+      <Card title="4. Sonraki seans">
+        <Text style={styles.muted}>
+          Resepsiyon çıkışta bu bilgiyle randevu verir. Gerek yoksa boş bırakın.
+        </Text>
         {remaining.length > 0 ? (
           <View style={styles.chips}>
             {remaining.map((t) => {
@@ -674,14 +716,14 @@ export default function CloseVisitScreen() {
           </View>
         ) : null}
         <TextField
-          label="Ne yapılacak?"
+          label="İşlem"
           value={followTitle}
           onChangeText={setFollowTitle}
-          placeholder="Ör. 36 kron ölçüsü"
-          hint="Görevlere eklenir; tarih seçerseniz o gün görünür."
+          placeholder="Ör. 36 kanal tedavisi 2. seans"
         />
+        <Text style={styles.label}>Ne zaman?</Text>
         <View style={styles.chips}>
-          {FOLLOW_UPS.map((f) => (
+          {NEXT_AFTER.map((f) => (
             <Chip
               key={f.days}
               label={f.label}
@@ -692,9 +734,27 @@ export default function CloseVisitScreen() {
         </View>
         {followDays ? (
           <Text style={styles.muted}>
-            Takip tarihi: {formatDayLong(addDays(todayKey(), followDays))}
+            Hedef gün: {formatDayLong(addDays(todayKey(), followDays))} civarı
           </Text>
         ) : null}
+        <Text style={styles.label}>Süre</Text>
+        <View style={styles.chips}>
+          {NEXT_DURATIONS.map((m) => (
+            <Chip
+              key={m}
+              label={`${m} dk`}
+              selected={followDuration === m}
+              onPress={() => setFollowDuration(m)}
+            />
+          ))}
+        </View>
+        <TextField
+          label="Resepsiyona not (isteğe bağlı)"
+          value={followNote}
+          onChangeText={setFollowNote}
+          placeholder="Ör. Sabah saatlerini tercih ediyor"
+          maxLength={300}
+        />
       </Card>
 
       {/* Özet ve kaydet */}
@@ -706,7 +766,7 @@ export default function CloseVisitScreen() {
             ? ` · hesaba ${formatTL(total)}`
             : ''}
           {usage.length ? ` · ${usage.length} malzeme` : ''}
-          {followTitle.trim() ? ' · takip görevi' : ''}
+          {followTitle.trim() ? ' · sonraki seans' : ''}
         </Text>
         <Text style={styles.muted}>
           Kaydedince randevu “tamamlandı” olur. Bir adım kaydedilemezse hiçbiri kaydedilmez.
@@ -735,6 +795,14 @@ export default function CloseVisitScreen() {
 }
 
 const styles = StyleSheet.create({
+  nextBox: {
+    gap: 4,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primarySoft,
+    alignSelf: 'stretch',
+  },
+  nextTitle: { fontSize: 15, fontWeight: '600', color: Colors.primaryDeep },
   patient: { fontSize: 20, fontWeight: '700', color: Colors.text },
   sub: { fontSize: 13, color: Colors.textSecondary },
   muted: { fontSize: 13, color: Colors.textMuted },

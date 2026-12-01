@@ -21,7 +21,9 @@ export const flowStages: { key: Exclude<FlowStage, 'cikti'>; title: string; colo
 ];
 
 export function flowStage(a: Appointment): FlowStage {
-  if (a.checkedOutAt || a.status === 'tamamlandi') return 'cikti';
+  if (a.checkedOutAt) return 'cikti';
+  // Hekim seansı kapattı (tamamlandı) ama hasta henüz çıkış yapmadı → resepsiyonda ödeme/çıkış
+  if (a.status === 'tamamlandi') return a.arrivedAt || a.seatedAt ? 'odeme' : 'cikti';
   if (a.finishedAt) return 'odeme';
   if (a.seatedAt) return 'koltukta';
   if (a.arrivedAt) return 'bekleme';

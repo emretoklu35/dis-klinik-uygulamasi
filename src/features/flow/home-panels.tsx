@@ -13,6 +13,7 @@ import { visitTypeLabels } from '@/features/appointments/clinic';
 import type { Appointment } from '@/features/appointments/types';
 import { startTime } from '@/features/appointments/utils';
 import { useClinicSession } from '@/features/session/session-context';
+import { useTasks } from '@/features/tasks/tasks';
 import { todayKey } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
@@ -215,6 +216,8 @@ type InboxItem = {
   href: Href;
   /** Ad ad hastalar: her birine tıklayınca hasta sayfası açılır */
   people?: InboxPatient[];
+  /** Alt satır kırmızı (ör. geciken görev) */
+  subDanger?: boolean;
 };
 
 const toneStyle = {
@@ -227,6 +230,8 @@ const toneStyle = {
 export function WorkInbox() {
   const router = useRouter();
   const { data, loading } = useWorkInbox();
+  const { member, can } = useClinicSession();
+  const { data: tasks } = useTasks();
   const { data: people } = useInboxPatients();
   const items: InboxItem[] = [];
   const add = (
@@ -235,6 +240,21 @@ export function WorkInbox() {
   ) => {
     if (n && n > 0) items.push({ ...item, title: item.title(n) });
   };
+  const today = todayKey();
+  const myTasks = tasks
+    .filter((t) => t.assigneeId === member.id && !t.done)
+    .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
+  const lateTasks = myTasks.filter((t) => t.dueDate && t.dueDate < today).length;
+  add(can('gorev.oku') ? myTasks.length : 0, {
+    key: 'gorev',
+    icon: 'checkbox-outline',
+    tone: lateTasks > 0 ? 'danger' : 'primary',
+    title: (n) => `Size atanmış ${n} görev`,
+    sub: lateTasks > 0 ? `${lateTasks} tanesi gecikti` : (myTasks[0]?.title ?? ''),
+    subDanger: lateTasks > 0,
+    cta: 'Görevler',
+    href: '/gorevler',
+  });
   add(data.unconfirmed, {
     key: 'teyit',
     icon: 'call-outline',
@@ -336,7 +356,9 @@ export function WorkInbox() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.inboxTitle}>{it.title}</Text>
-                <Text style={styles.inboxSub} numberOfLines={1}>
+                <Text
+                  style={[styles.inboxSub, it.subDanger && { color: Colors.danger }]}
+                  numberOfLines={1}>
                   {it.sub}
                 </Text>
               </View>

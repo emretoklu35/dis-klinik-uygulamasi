@@ -155,6 +155,44 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"call_logs": {
+                  Row: {
+                    "callback_on": string | null,"clinic_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"outcome": string,"patient_id": string,"reason": string,"ref_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "callback_on"?: string | null,"clinic_id": string,"created_at"?: string,"created_by": string,"id"?: string,"note"?: string | null,"outcome": string,"patient_id": string,"reason": string,"ref_id"?: string | null
+                  }
+                  Update: {
+                    "callback_on"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"note"?: string | null,"outcome"?: string,"patient_id"?: string,"reason"?: string,"ref_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "call_logs_clinic_id_created_by_fkey"
+      columns: ["clinic_id","created_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "call_logs_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "call_logs_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "call_logs_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"cash_closings": {
                   Row: {
                     "clinic_id": string,"closed_by": string | null,"closed_by_name": string | null,"counted_cash": number,"created_at": string,"day": string,"expected_cash": number,"id": string,"note": string | null
@@ -213,6 +251,52 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "patient_charges"
       referencedColumns: ["clinic_id","id"]
+    }
+                  ]
+                },"check_logs": {
+                  Row: {
+                    "clinic_id": string,"day": string,"done_at": string,"done_by": string,"id": string,"lot": string | null,"note": string | null,"result": string,"routine_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"day": string,"done_at"?: string,"done_by": string,"id"?: string,"lot"?: string | null,"note"?: string | null,"result": string,"routine_id": string
+                  }
+                  Update: {
+                    "clinic_id"?: string,"day"?: string,"done_at"?: string,"done_by"?: string,"id"?: string,"lot"?: string | null,"note"?: string | null,"result"?: string,"routine_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "check_logs_clinic_id_done_by_fkey"
+      columns: ["clinic_id","done_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "check_logs_clinic_id_routine_id_fkey"
+      columns: ["clinic_id","routine_id"]
+isOneToOne: false
+      referencedRelation: "check_routines"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
+                },"check_routines": {
+                  Row: {
+                    "active": boolean,"clinic_id": string,"created_at": string,"freq": string,"grp": string,"id": string,"monthday": number | null,"needs_result": boolean,"role": Database["public"]['Enums']["clinic_role"],"sort": number,"title": string,"weekday": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"clinic_id": string,"created_at"?: string,"freq": string,"grp": string,"id"?: string,"monthday"?: number | null,"needs_result"?: boolean,"role"?: Database["public"]['Enums']["clinic_role"],"sort"?: number,"title": string,"weekday"?: number | null
+                  }
+                  Update: {
+                    "active"?: boolean,"clinic_id"?: string,"created_at"?: string,"freq"?: string,"grp"?: string,"id"?: string,"monthday"?: number | null,"needs_result"?: boolean,"role"?: Database["public"]['Enums']["clinic_role"],"sort"?: number,"title"?: string,"weekday"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "check_routines_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
     }
                   ]
                 },"clinic_members": {
@@ -863,19 +947,31 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "assignee_member_id": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"due_date": string | null,"id": string,"priority": Database["public"]['Enums']["task_priority"],"title": string
+                    "assigned_by": string | null,"assignee_member_id": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"done_by_member": string | null,"due_date": string | null,"id": string,"note": string | null,"patient_id": string | null,"priority": Database["public"]['Enums']["task_priority"],"source": string,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assignee_member_id"?: string | null,"clinic_id": string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_date"?: string | null,"id"?: string,"priority"?: Database["public"]['Enums']["task_priority"],"title": string
+                    "assigned_by"?: string | null,"assignee_member_id"?: string | null,"clinic_id": string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"done_by_member"?: string | null,"due_date"?: string | null,"id"?: string,"note"?: string | null,"patient_id"?: string | null,"priority"?: Database["public"]['Enums']["task_priority"],"source"?: string,"title": string
                   }
                   Update: {
-                    "assignee_member_id"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_date"?: string | null,"id"?: string,"priority"?: Database["public"]['Enums']["task_priority"],"title"?: string
+                    "assigned_by"?: string | null,"assignee_member_id"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"done_by_member"?: string | null,"due_date"?: string | null,"id"?: string,"note"?: string | null,"patient_id"?: string | null,"priority"?: Database["public"]['Enums']["task_priority"],"source"?: string,"title"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "tasks_clinic_id_assigned_by_fkey"
+      columns: ["clinic_id","assigned_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
       foreignKeyName: "tasks_clinic_id_assignee_member_id_fkey"
       columns: ["clinic_id","assignee_member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "tasks_clinic_id_done_by_member_fkey"
+      columns: ["clinic_id","done_by_member"]
 isOneToOne: false
       referencedRelation: "clinic_members"
       referencedColumns: ["clinic_id","id"]
@@ -885,6 +981,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clinics"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "tasks_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
     }
                   ]
                 },"treatment_discounts": {
@@ -1182,6 +1290,11 @@ isOneToOne: false
 "apply_plan_discount":
 { Args: { "p_mode": string,"p_plan": string,"p_treatments": (string)[],"p_value": number }; Returns: undefined
                            },
+"call_list":
+{ Args: { "p_clinic": string }; Returns: {
+              "amount": number,"attempts": number,"full_name": string,"label": string,"last_outcome": string,"n1": number,"n2": number,"patient_id": string,"phone": string,"reason": string,"ref_at": string,"ref_id": string
+            }[]
+                           },
 "cancel_lab_statement":
 { Args: { "p_reason": string,"p_statement": string }; Returns: undefined
                            },
@@ -1190,6 +1303,11 @@ isOneToOne: false
                            },
 "cancel_treatment_expense":
 { Args: { "p_expense": string,"p_reason": string }; Returns: undefined
+                           },
+"check_calendar":
+{ Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"done_by_name": string,"due": boolean,"freq": string,"result": string,"routine_id": string,"title": string
+            }[]
                            },
 "check_in":
 { Args: { "p_code": string }; Returns: {
@@ -1222,6 +1340,11 @@ isOneToOne: false
 "create_payment_plan":
 { Args: { "p_installments": Json,"p_note": string,"p_patient": string,"p_title": string }; Returns: string
                            },
+"day_checks":
+{ Args: { "p_clinic": string,"p_day": string }; Returns: {
+              "done_at": string,"done_by_name": string,"freq": string,"grp": string,"is_mine": boolean,"lot": string,"needs_result": boolean,"note": string,"result": string,"role": Database["public"]['Enums']["clinic_role"],"routine_id": string,"title": string
+            }[]
+                           },
 "delete_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
                            },
@@ -1246,6 +1369,12 @@ isOneToOne: false
                            },
 "lock_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
+                           },
+"log_call":
+{ Args: { "p_clinic": string,"p_note": string,"p_outcome": string,"p_patient": string,"p_reason": string,"p_ref": string }; Returns: string
+                           },
+"log_check":
+{ Args: { "p_day": string,"p_lot": string,"p_note": string,"p_result": string,"p_routine": string }; Returns: string
                            },
 "mark_payment_invoiced":
 { Args: { "p_invoice_no": string,"p_payment": string }; Returns: undefined
@@ -1316,13 +1445,24 @@ isOneToOne: false
 "set_message_automation":
 { Args: { "p_clinic": string,"p_enabled": boolean,"p_kind": string }; Returns: undefined
                            },
+"set_routine_active":
+{ Args: { "p_active": boolean,"p_routine": string }; Returns: undefined
+                           },
 "sign_treatment_plan":
 { Args: { "p_plan": string,"p_signature": Json }; Returns: string
+                           },
+"task_assignees":
+{ Args: { "p_clinic": string }; Returns: {
+              "display_name": string,"is_me": boolean,"level": number,"member_id": string,"roles": (string)[]
+            }[]
                            },
 "treatment_summaries":
 { Args: { "p_patient": string }; Returns: {
               "amount": number,"doctor_name": string,"id": string,"kind": Database["public"]['Enums']["treatment_kind"],"list_amount": number,"performed_on": string,"plan_id": string,"procedure": string,"status": Database["public"]['Enums']["treatment_status"],"tooth": string
             }[]
+                           },
+"undo_check":
+{ Args: { "p_day": string,"p_routine": string }; Returns: undefined
                            },
 "unlock_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined

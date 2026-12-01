@@ -37,6 +37,7 @@ import { parseTeeth, toothStates } from '@/features/notes/teeth';
 import { MediaCard } from '@/features/radiographs/media-card';
 import { useOpenMediaRequests, usePatientRadiographs } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
+import { PatientTasksCard } from '@/features/tasks/patient-tasks-card';
 import type { Patient } from '@/features/patients/types';
 import {
   formatDate,
@@ -524,6 +525,15 @@ export default function PatientDetailScreen() {
             ) : null}
 
             <PrefsCard key={patient.id} patient={patient} onSaved={reload} style={gridItem} />
+
+            {can('gorev.oku') ? (
+              <PatientTasksCard
+                key={`gorev-${patient.id}`}
+                patientId={patient.id}
+                patientName={fullName(patient)}
+                style={gridItem}
+              />
+            ) : null}
 
             <Card
               title="Ziyaretler"

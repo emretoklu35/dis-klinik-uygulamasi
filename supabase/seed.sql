@@ -362,3 +362,77 @@ insert into public.patient_payments (clinic_id, patient_id, amount, method, paid
   ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000006', 150000, 'nakit',       current_date - 3, 'a0000000-0000-4000-8000-000000000004'),
   ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', 100000, 'kredi_karti', current_date - 6, 'a0000000-0000-4000-8000-000000000004'),
   ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001',  50000, 'havale',      current_date - 1, 'a0000000-0000-4000-8000-000000000004');
+
+-- Görev sistemi (SAHTE): rutinler açık, son 14 günün kontrol kayıtları, örnek görevler
+do $$
+declare
+  v_clinic uuid := 'c0000000-0000-4000-8000-000000000001';
+  v_as uuid := 'b0000000-0000-4000-8000-000000000005';
+  r record; d date;
+begin
+  update public.check_routines set active = true
+   where clinic_id = v_clinic and title <> 'Son kullanma tarihi kontrolü';
+  for r in select cr.*, c.working_days from public.check_routines cr join public.clinics c on c.id = cr.clinic_id
+            where cr.clinic_id = v_clinic and cr.active loop
+    for d in select g::date from generate_series((now() at time zone 'Europe/Istanbul')::date - 30, (now() at time zone 'Europe/Istanbul')::date - 1, interval '1 day') g loop
+      continue when not private.routine_due(r.freq, r.weekday, r.monthday, d, r.working_days);
+      continue when r.title = 'Su hattı dezenfeksiyonu' and d >= (now() at time zone 'Europe/Istanbul')::date - 6;
+      continue when r.title = 'Kompresörün suyunu boşalt' and d = (now() at time zone 'Europe/Istanbul')::date - 5;
+      insert into public.check_logs (clinic_id, routine_id, day, result, lot, done_by, done_at)
+      values (v_clinic, r.id, d,
+              case when not r.needs_result then 'yapildi'
+                   when r.title like 'Otoklav günlük%' and d = (now() at time zone 'Europe/Istanbul')::date - 10 then 'kaldi'
+                   else 'gecti' end,
+              case when r.needs_result then '24-1' || extract(day from d)::text end,
+              v_as, d + time '08:30');
+    end loop;
+  end loop;
+
+  perform set_config('dentumi.system_task', 'on', true);
+  insert into public.tasks (clinic_id, title, due_date, priority, assignee_member_id, assigned_by, patient_id, note, source, created_at)
+  values
+    (v_clinic, 'Kron ölçüsünü laboratuvara gönder', current_date - 1, 'yuksek', v_as, 'b0000000-0000-4000-8000-000000000002',
+     'e0000000-0000-4000-8000-000000000001', 'Zirkonyum kron, renk A2', 'elle', now() - interval '1 day'),
+    (v_clinic, 'Yarınki implant için seti hazırla', current_date, 'normal', v_as, 'b0000000-0000-4000-8000-000000000002',
+     'e0000000-0000-4000-8000-000000000002', null, 'elle', now() - interval '3 hours'),
+    (v_clinic, '2 hafta sonra kontrol randevusu ver', current_date + 1, 'normal', 'b0000000-0000-4000-8000-000000000004',
+     'b0000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002', null, 'elle', now() - interval '20 hours'),
+    (v_clinic, 'Aylık laboratuvar faturalarını kontrol et', current_date + 3, 'normal', 'b0000000-0000-4000-8000-000000000003',
+     'b0000000-0000-4000-8000-000000000003', null, null, 'elle', now() - interval '2 days');
+  perform set_config('dentumi.system_task', 'off', true);
+end;
+$$;
+
+-- Görev sistemi (SAHTE): aranacaklar listesi için örnekler
+do $$
+declare
+  v_clinic uuid := 'c0000000-0000-4000-8000-000000000001';
+  v_tz text;
+  v_t uuid;
+begin
+  if not exists (select 1 from public.clinics where id = v_clinic) then return; end if;
+  select timezone into v_tz from public.clinics where id = v_clinic;
+  -- Dün randevuya gelmeyen hasta
+  begin
+    insert into public.appointments (clinic_id, patient_id, doctor_member_id, chair_id, starts_at, ends_at, visit_type, status)
+    select v_clinic, 'e0000000-0000-4000-8000-000000000006', 'b0000000-0000-4000-8000-000000000001',
+           (select id from public.chairs where clinic_id = v_clinic order by name desc limit 1),
+           ((current_date - 1) + time '08:00') at time zone v_tz, ((current_date - 1) + time '08:30') at time zone v_tz,
+           'kontrol', 'gelmedi';
+  exception when others then raise notice 'gelmedi örneği atlandı: %', sqlerrm;
+  end;
+  -- Dün diş çekimi yapılan hasta (ertesi gün araması)
+  begin
+    insert into public.treatments (clinic_id, patient_id, doctor_member_id, performed_on, procedure, tooth, status)
+    values (v_clinic, 'e0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000002',
+            current_date - 1, 'Diş çekimi', '48', 'tamamlandi')
+    returning id into v_t;
+    update public.treatments set completed_at = ((current_date - 1) + time '15:10') at time zone v_tz where id = v_t;
+  exception when others then raise notice 'çekim örneği atlandı: %', sqlerrm;
+  end;
+  -- Vadesi geçmiş taksit
+  update public.payment_installments set due_date = current_date - 12
+   where id = (select s.id from public.installment_status s
+                where s.clinic_id = v_clinic and s.status in ('bekliyor', 'kismi') order by s.due_date limit 1);
+end;
+$$;

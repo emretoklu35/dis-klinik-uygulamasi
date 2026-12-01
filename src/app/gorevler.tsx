@@ -1,192 +1,202 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Fragment, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState, type ComponentProps } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import {
-  Badge,
-  Button,
-  Card,
-  CenteredMessage,
-  Divider,
-  Screen,
-  Segmented,
-  TextField,
-} from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Button, Card, CenteredMessage, Screen } from '@/components/ui';
+import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useClinicSession } from '@/features/session/session-context';
-import {
-  dueLabel,
-  taskRepository,
-  useTasks,
-  type Task,
-  type TaskPriority,
-} from '@/features/tasks/tasks';
-import { addDays, todayKey } from '@/lib/dates';
+import { CallsTab } from '@/features/tasks/calls-tab';
+import { ManagerTab } from '@/features/tasks/manager-tab';
+import { NewTaskSheet } from '@/features/tasks/new-task-sheet';
+import { TaskRow } from '@/features/tasks/task-row';
+import { GroupedTasks, TodayTab, useTaskToggle } from '@/features/tasks/today-tab';
+import { useTasks } from '@/features/tasks/tasks';
 
-type DueChoice = 'bugun' | 'yarin' | 'hafta' | 'yok';
-const dueOptions: { value: DueChoice; label: string }[] = [
-  { value: 'bugun', label: 'Bugün' },
-  { value: 'yarin', label: 'Yarın' },
-  { value: 'hafta', label: '1 hafta' },
-  { value: 'yok', label: 'Tarihsiz' },
-];
+type IconName = ComponentProps<typeof Ionicons>['name'];
+type TabKey = 'gunum' | 'aranacaklar' | 'verdiklerim' | 'tumu' | 'takip';
 
-function dueFromChoice(c: DueChoice) {
-  const t = todayKey();
-  return c === 'bugun'
-    ? t
-    : c === 'yarin'
-      ? addDays(t, 1)
-      : c === 'hafta'
-        ? addDays(t, 7)
-        : undefined;
-}
-
-function NewTask({ onCreated }: { onCreated: () => void }) {
-  const { clinic } = useClinicSession();
-  const [title, setTitle] = useState('');
-  const [due, setDue] = useState<DueChoice>('bugun');
-  const [priority, setPriority] = useState<TaskPriority>('normal');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const add = async () => {
-    if (!title.trim()) {
-      setError('Görev başlığı yazın.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await taskRepository.create(clinic.id, {
-        title: title.trim(),
-        dueDate: dueFromChoice(due),
-        priority,
-      });
-      setTitle('');
-      onCreated();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Görev eklenemedi.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card title="Yeni görev">
-      <TextField
-        label="Başlık"
-        value={title}
-        onChangeText={setTitle}
-        placeholder="Ör. Sterilizasyon kayıtlarını kontrol et"
-        hint="Hasta sağlık bilgisi yazmayın; görevleri tüm personel görür."
-        error={error ?? undefined}
-        onSubmitEditing={add}
-      />
-      <View style={styles.row}>
-        <View style={styles.col}>
-          <Segmented label="Son tarih" value={due} options={dueOptions} onChange={setDue} />
-        </View>
-        <View style={styles.col}>
-          <Segmented
-            label="Öncelik"
-            value={priority}
-            options={[
-              { value: 'normal', label: 'Normal' },
-              { value: 'yuksek', label: 'Yüksek' },
-            ]}
-            onChange={setPriority}
-          />
-        </View>
-      </View>
-      <View style={styles.actions}>
-        <Button
-          label={busy ? 'Ekleniyor…' : 'Görevi ekle'}
-          icon="add"
-          onPress={add}
-          disabled={busy}
-        />
-      </View>
-    </Card>
-  );
-}
+const TAB_INFO: Record<TabKey, { label: string; icon: IconName }> = {
+  gunum: { label: 'Günüm', icon: 'sunny-outline' },
+  aranacaklar: { label: 'Aranacaklar', icon: 'call-outline' },
+  verdiklerim: { label: 'Verdiklerim', icon: 'paper-plane-outline' },
+  tumu: { label: 'Tüm görevler', icon: 'list-outline' },
+  takip: { label: 'Takip', icon: 'analytics-outline' },
+};
 
 export default function TasksScreen() {
-  const { can } = useClinicSession();
-  const { data, loading, error, reload } = useTasks();
-  // Dokununca anında değişsin; sunucu yanıtı gelince liste yeniden yüklenir.
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [actionError, setActionError] = useState<string | null>(null);
+  const router = useRouter();
+  const params = useLocalSearchParams<{ sekme?: string }>();
+  const { roles, can } = useClinicSession();
+  const isManager = roles.includes('sahip') || roles.includes('yonetici');
+  const isDoctor = roles.includes('hekim');
+  const isFront = roles.includes('resepsiyonist');
 
-  const tasks: Task[] = data.map((t) => (t.id in pending ? { ...t, done: pending[t.id] } : t));
-  const open = tasks.filter((t) => !t.done).length;
+  const tabs: TabKey[] = ['gunum'];
+  if ((isFront || isManager) && can('randevu.yaz') && can('hasta.temel.oku'))
+    tabs.push('aranacaklar');
+  if (isDoctor || isManager) tabs.push('verdiklerim');
+  tabs.push('tumu');
+  if (can('denetim.oku')) tabs.push('takip');
 
-  const toggle = async (t: Task) => {
-    setActionError(null);
-    setPending((p) => ({ ...p, [t.id]: !t.done }));
-    try {
-      await taskRepository.setDone(t.id, !t.done);
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Görev güncellenemedi.');
-    } finally {
-      setPending(({ [t.id]: _done, ...rest }) => rest);
-      reload();
-    }
-  };
+  const fallback: TabKey = isFront && !isManager ? 'aranacaklar' : 'gunum';
+  const requested = params.sekme as TabKey | undefined;
+  const tab: TabKey =
+    requested && tabs.includes(requested)
+      ? requested
+      : tabs.includes(fallback)
+        ? fallback
+        : 'gunum';
+
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+
+  const pick = (t: TabKey) => router.setParams({ sekme: t });
 
   return (
     <Screen
       title="Görevler"
-      subtitle={loading && data.length === 0 ? 'Yükleniyor…' : `${open} açık görev`}>
-      {can('gorev.yaz') ? <NewTask onCreated={reload} /> : null}
+      subtitle="Herkes kendi işini görür; yönetim tüm kliniği"
+      headerRight={
+        can('gorev.yaz') ? (
+          <Button label="Yeni görev" icon="add" onPress={() => setAdding(true)} />
+        ) : undefined
+      }>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabs}
+        accessibilityRole="tablist">
+        {tabs.map((t) => {
+          const on = t === tab;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => pick(t)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              style={[styles.tab, on && styles.tabOn]}>
+              <Ionicons
+                name={TAB_INFO[t].icon}
+                size={17}
+                color={on ? '#FFFFFF' : Colors.textSecondary}
+              />
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{TAB_INFO[t].label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
-      <Card title="Klinik görevleri">
-        {error ? (
-          <CenteredMessage icon="alert-circle-outline" title={error} />
-        ) : loading && data.length === 0 ? (
-          <ActivityIndicator color={Colors.primary} />
-        ) : tasks.length === 0 ? (
-          <Text style={styles.meta}>Henüz görev yok.</Text>
-        ) : (
-          tasks.map((t, i) => (
-            <Fragment key={t.id}>
-              {i > 0 && <Divider />}
-              <Pressable
-                onPress={() => toggle(t)}
-                disabled={!can('gorev.yaz')}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: t.done }}
-                style={styles.task}>
-                <Ionicons
-                  name={t.done ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={24}
-                  color={t.done ? Colors.success : Colors.textMuted}
-                />
-                <View style={styles.body}>
-                  <Text style={[styles.title, t.done && styles.titleDone]}>{t.title}</Text>
-                  <Text style={styles.meta}>Son tarih: {dueLabel(t.dueDate)}</Text>
-                </View>
-                {t.priority === 'yuksek' && !t.done ? (
-                  <Badge label="Öncelikli" tone="warning" />
-                ) : null}
-              </Pressable>
-            </Fragment>
-          ))
-        )}
-        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
-      </Card>
+      {notice ? (
+        <View style={styles.notice} accessibilityRole="alert">
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.noticeText}>{notice}</Text>
+          <Pressable onPress={() => setNotice(null)} accessibilityLabel="Kapat" hitSlop={8}>
+            <Ionicons name="close" size={18} color={Colors.textSecondary} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View key={`${tab}-${version}`}>
+        {tab === 'gunum' ? <TodayTab /> : null}
+        {tab === 'aranacaklar' ? <CallsTab /> : null}
+        {tab === 'verdiklerim' ? <GivenTab /> : null}
+        {tab === 'tumu' ? <AllTab /> : null}
+        {tab === 'takip' ? <ManagerTab /> : null}
+      </View>
+
+      {adding ? (
+        <NewTaskSheet
+          onClose={() => setAdding(false)}
+          onCreated={(name) => {
+            setAdding(false);
+            setNotice(
+              name ? `Görev verildi: ${name} listesinde görecek.` : 'Görev listenize eklendi.',
+            );
+            setVersion((v) => v + 1);
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }
 
+/** Hekim ve yönetimin başkalarına verdiği görevler */
+function GivenTab() {
+  const { member } = useClinicSession();
+  const { data, loading, error, reload } = useTasks();
+  const { toggle, apply, error: actionError } = useTaskToggle(reload);
+  const given = apply(data).filter(
+    (t) => t.assignedById === member.id && t.assigneeId !== member.id,
+  );
+  const open = given.filter((t) => !t.done);
+  const done = given.filter((t) => t.done).slice(0, 15);
+
+  if (error) return <CenteredMessage icon="alert-circle-outline" title={error} />;
+  if (loading && data.length === 0) return <ActivityIndicator color={Colors.primary} />;
+  return (
+    <View style={styles.stack}>
+      <Card title={`Bekleyen · ${open.length}`}>
+        <GroupedTasks
+          tasks={open}
+          onToggle={toggle}
+          show="assignee"
+          empty="Verdiğiniz ve bekleyen görev yok. Hastanın sayfasındaki “Hızlı görev” ile tek dokunuşta görev verebilirsiniz."
+        />
+        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
+      </Card>
+      {done.length ? (
+        <Card title="Son tamamlananlar">
+          {done.map((t) => (
+            <TaskRow key={t.id} task={t} onToggle={toggle} canComplete={false} show="assignee" />
+          ))}
+        </Card>
+      ) : null}
+    </View>
+  );
+}
+
+/** Klinikteki tüm açık görevler (yalnızca yetkisi olan tamamlayabilir) */
+function AllTab() {
+  const { data, loading, error, reload } = useTasks();
+  const { toggle, apply, error: actionError } = useTaskToggle(reload);
+  const open = apply(data).filter((t) => !t.done);
+  if (error) return <CenteredMessage icon="alert-circle-outline" title={error} />;
+  if (loading && data.length === 0) return <ActivityIndicator color={Colors.primary} />;
+  return (
+    <Card title={`Açık görevler · ${open.length}`}>
+      <GroupedTasks tasks={open} onToggle={toggle} show="assignee" empty="Açık görev yok." />
+      {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.lg },
-  col: { flexGrow: 1, flexBasis: 260 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end' },
-  task: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  body: { flex: 1, gap: 2 },
-  title: { fontSize: 15, color: Colors.text },
-  titleDone: { color: Colors.textMuted, textDecorationLine: 'line-through' },
-  meta: { fontSize: 13, color: Colors.textSecondary },
-  error: { fontSize: 13, color: Colors.danger },
+  tabs: { gap: Spacing.sm, paddingBottom: 2 },
+  tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 40,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  tabOn: { backgroundColor: Colors.ink, borderColor: Colors.ink },
+  tabText: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.textSecondary },
+  tabTextOn: { color: '#FFFFFF', fontFamily: Fonts.bodySemi },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.successSoft,
+  },
+  noticeText: { flex: 1, fontSize: 14, color: Colors.text },
+  stack: { gap: Spacing.lg },
+  error: { fontSize: 13, color: Colors.danger, marginTop: 4 },
 });

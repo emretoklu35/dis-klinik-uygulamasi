@@ -7,6 +7,7 @@ import { useCallback } from 'react';
 
 import type { Appointment } from '@/features/appointments/types';
 import { useClinicSession } from '@/features/session/session-context';
+import { addDays, fromClinicLocal, toClinicLocal, todayKey } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
 
@@ -100,4 +101,56 @@ export function useWorkInbox() {
     };
   }, [clinic.id]);
   return useFocusLoad<WorkInbox>(load, EMPTY, 'İş kutusu yüklenemedi.');
+}
+
+export type InboxPatient = {
+  appointmentId: string;
+  patientId: string;
+  name: string;
+  /** Klinik yerel tarih-saat */
+  start: string;
+};
+
+/**
+ * İş kutusunun ayrıntısı: bugün ve yarın gelecek hastalardan KVKK onamı eksik olanlar
+ * ve randevusu teyit bekleyenler (work_inbox sayılarıyla aynı kurallar).
+ */
+export function useInboxPatients() {
+  const { clinic, can } = useClinicSession();
+  const enabled = can('randevu.oku') && can('hasta.temel.oku');
+  const load = useCallback(async () => {
+    if (!enabled) return { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] };
+    const from = fromClinicLocal(`${todayKey()}T00:00`);
+    const to = fromClinicLocal(`${addDays(todayKey(), 2)}T00:00`);
+    const { data, error } = await supabase
+      .from('appointments')
+      .select('id, patient_id, starts_at, status, patients(first_name, last_name, kvkk_signed_at)')
+      .eq('clinic_id', clinic.id)
+      .in('status', ['bekliyor', 'onaylandi'])
+      .gte('starts_at', from)
+      .lt('starts_at', to)
+      .order('starts_at');
+    if (error) throw error;
+    const now = Date.now();
+    const kvkk = new Map<string, InboxPatient>();
+    const unconfirmed: InboxPatient[] = [];
+    for (const r of data ?? []) {
+      if (!r.patient_id || !r.patients) continue;
+      const item = {
+        appointmentId: r.id,
+        patientId: r.patient_id,
+        name: `${r.patients.first_name} ${r.patients.last_name}`,
+        start: toClinicLocal(r.starts_at),
+      };
+      // Aynı hasta iki randevuda olsa da bir kez listelenir
+      if (!r.patients.kvkk_signed_at && !kvkk.has(r.patient_id)) kvkk.set(r.patient_id, item);
+      if (r.status === 'bekliyor' && Date.parse(r.starts_at) >= now) unconfirmed.push(item);
+    }
+    return { kvkk: [...kvkk.values()], unconfirmed };
+  }, [clinic.id, enabled]);
+  return useFocusLoad(
+    load,
+    { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] },
+    'Hasta listesi yüklenemedi.',
+  );
 }

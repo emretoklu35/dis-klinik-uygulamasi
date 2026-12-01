@@ -95,10 +95,25 @@ export type Patient = {
   /** Alerji kaydı var mı? Ayrıntı yalnızca hekime açık. */
   hasAllergyAlert: boolean;
   createdAt: string;
+  /** İletişim izinleri, KVKK, kontrol süresi ve kaynak */
+  prefs: PatientPrefs;
   /** Yetki yoksa null. */
   medical: PatientMedical | null;
   /** Yetki yoksa null. */
   treatments: Treatment[] | null;
+};
+
+/** İletişim izinleri ve form bilgileri (hasta.temel.yaz ile düzenlenir). */
+export type PatientPrefs = {
+  smsOk: boolean;
+  whatsappOk: boolean;
+  callOk: boolean;
+  /** KVKK onamının imzalandığı an (ISO); imzalanmadıysa undefined */
+  kvkkSignedAt?: string;
+  /** Kontrol çağrısı aralığı (ay); 0 = kapalı */
+  recallMonths: number;
+  /** Hastanın kliniği nereden duyduğu */
+  referralSource?: string;
 };
 
 export type NewPatientInput = {
@@ -120,6 +135,11 @@ export type PatientSummary = {
   lastName: string;
   phone: string;
   hasAllergyAlert: boolean;
+  birthDate?: string;
+  /** Kayıt anı (ISO) */
+  createdAt?: string;
+  smsOk?: boolean;
+  whatsappOk?: boolean;
   /** Son tamamlanan randevunun günü. */
   lastVisit?: string;
   /** Klinik yerel tarih-saat. */

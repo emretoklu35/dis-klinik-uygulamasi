@@ -1,0 +1,450 @@
+/**
+ * Ana Sayfa panelleri: Hasta akışı panosu ve İş kutusu.
+ * Akış: Gelecek → Bekleme salonu → Koltukta → Ödeme/çıkış (tek düğmeyle ilerler, geri alınabilir).
+ */
+
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRouter, type Href } from 'expo-router';
+import { useState, type ComponentProps } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { visitTypeLabels } from '@/features/appointments/clinic';
+import type { Appointment } from '@/features/appointments/types';
+import { startTime } from '@/features/appointments/utils';
+import { useClinicSession } from '@/features/session/session-context';
+import { formatTL } from '@/lib/money';
+
+import {
+  flowStage,
+  flowStages,
+  minutesInStage,
+  nextFlow,
+  setFlow,
+  useWorkInbox,
+  type FlowStage,
+} from './flow';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+const tabular = { fontVariant: ['tabular-nums' as const] };
+
+export function FlowBoard({
+  appointments,
+  wide,
+  onChanged,
+}: {
+  /** Bugünün randevuları (iptal/gelmedi hariç tutulur) */
+  appointments: Appointment[];
+  wide: boolean;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
+  const { can } = useClinicSession();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ text: string; undoId?: string; error?: boolean } | null>(
+    null,
+  );
+  const canMove = can('hasta.akis');
+
+  const live = appointments.filter((a) => a.status !== 'iptal' && a.status !== 'gelmedi');
+  const done = live.filter((a) => flowStage(a) === 'cikti').length;
+  const byStage = (s: FlowStage) =>
+    live.filter((a) => flowStage(a) === s).sort((x, y) => x.start.localeCompare(y.start));
+
+  const advance = async (a: Appointment) => {
+    const next = nextFlow(flowStage(a));
+    if (!next) return;
+    setBusy(a.id);
+    setFlash(null);
+    try {
+      await setFlow(a.id, next.stage);
+      const title =
+        next.stage === 'cikti'
+          ? 'uğurlandı'
+          : flowStages.find((s) => s.key === next.stage)?.title.toLocaleLowerCase('tr');
+      setFlash({ text: `${a.patientName} → ${title}`, undoId: a.id });
+      onChanged();
+    } catch (e) {
+      setFlash({ text: e instanceof Error ? e.message : 'Güncellenemedi.', error: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const undo = async (id: string) => {
+    setFlash(null);
+    try {
+      await setFlow(id, 'geri');
+      onChanged();
+    } catch (e) {
+      setFlash({ text: e instanceof Error ? e.message : 'Geri alınamadı.', error: true });
+    }
+  };
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.head}>
+        <Text style={styles.title}>Hasta akışı</Text>
+        <Text style={styles.sub}>
+          Bugün · {live.length} hasta · {done} uğurlandı
+        </Text>
+        <View style={styles.live}>
+          <View style={styles.liveDot} />
+          <Text style={styles.liveText}>Canlı</Text>
+        </View>
+      </View>
+
+      {flash ? (
+        <View style={[styles.flash, flash.error && { backgroundColor: Colors.dangerSoft }]}>
+          <Text style={[styles.flashText, flash.error && { color: Colors.danger }]}>
+            {flash.error ? '' : '✓ '}
+            {flash.text}
+          </Text>
+          {flash.undoId ? (
+            <Pressable onPress={() => undo(flash.undoId!)} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.undo}>Geri al</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={[styles.columns, !wide && styles.columnsNarrow]}>
+        {flowStages.map((stage) => {
+          const items = byStage(stage.key);
+          return (
+            <View key={stage.key} style={[styles.column, !wide && styles.columnNarrow]}>
+              <View style={styles.colHead}>
+                <View style={[styles.dot, { backgroundColor: stage.color }]} />
+                <Text style={styles.colTitle}>{stage.title}</Text>
+                <Text style={[styles.colCount, tabular]}>{items.length}</Text>
+              </View>
+              {items.length === 0 ? <Text style={styles.colEmpty}>Şu an kimse yok</Text> : null}
+              {items.map((a) => {
+                const next = nextFlow(stage.key);
+                const mins = minutesInStage(a);
+                return (
+                  <View key={a.id} style={styles.pcard}>
+                    <Pressable
+                      onPress={() =>
+                        router.push(
+                          a.patientId
+                            ? { pathname: '/hastalar/[id]', params: { id: a.patientId } }
+                            : { pathname: '/takvim/[id]', params: { id: a.id } },
+                        )
+                      }
+                      accessibilityRole="link"
+                      accessibilityLabel={`${a.patientName}, ${startTime(a)}`}
+                      style={({ hovered }) => [styles.pinfo, hovered && { opacity: 0.8 }]}>
+                      <View style={styles.prow}>
+                        <Text style={styles.pname} numberOfLines={1}>
+                          {a.patientName}
+                        </Text>
+                        <Text style={[styles.ptime, tabular]}>{startTime(a)}</Text>
+                      </View>
+                      <Text style={styles.pwhat} numberOfLines={1}>
+                        {a.clinical?.procedure ?? visitTypeLabels[a.visitType]} · {a.chairName}
+                      </Text>
+                      {stage.key !== 'gelecek' && mins > 0 ? (
+                        <Text
+                          style={[
+                            styles.pwait,
+                            tabular,
+                            {
+                              color:
+                                stage.key === 'bekleme' && mins >= 10 ? Colors.danger : stage.color,
+                            },
+                          ]}>
+                          {stage.key === 'bekleme'
+                            ? `${mins} dk bekliyor`
+                            : stage.key === 'koltukta'
+                              ? `Koltukta ${mins} dk`
+                              : `Seans bitti · ${mins} dk önce`}
+                        </Text>
+                      ) : a.status === 'bekliyor' ? (
+                        <Text style={[styles.pwait, { color: Colors.warning }]}>
+                          Teyit bekliyor
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                    {canMove && next ? (
+                      <Pressable
+                        onPress={() => advance(a)}
+                        disabled={busy === a.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${a.patientName}: ${next.label}`}
+                        style={({ pressed, hovered }) => [
+                          styles.pbtn,
+                          stage.key === 'bekleme' && styles.pbtnPrimary,
+                          (pressed || hovered) && { opacity: 0.85 },
+                        ]}>
+                        {busy === a.id ? (
+                          <ActivityIndicator size="small" color={Colors.primary} />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.pbtnText,
+                              stage.key === 'bekleme' && { color: '#FFFFFF' },
+                            ]}>
+                            {next.label}
+                          </Text>
+                        )}
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+type InboxItem = {
+  key: string;
+  icon: IconName;
+  tone: 'danger' | 'warning' | 'primary' | 'blue';
+  title: string;
+  sub: string;
+  cta: string;
+  href: Href;
+};
+
+const toneStyle = {
+  danger: { bg: Colors.dangerSoft, fg: Colors.danger },
+  warning: { bg: Colors.warningSoft, fg: Colors.warning },
+  primary: { bg: Colors.primarySoft, fg: Colors.primaryDeep },
+  blue: { bg: '#E6EEFB', fg: '#1E4FBF' },
+};
+
+export function WorkInbox() {
+  const router = useRouter();
+  const { data, loading } = useWorkInbox();
+  const items: InboxItem[] = [];
+  const add = (
+    n: number | null,
+    item: Omit<InboxItem, 'title'> & { title: (n: number) => string },
+  ) => {
+    if (n && n > 0) items.push({ ...item, title: item.title(n) });
+  };
+  add(data.unconfirmed, {
+    key: 'teyit',
+    icon: 'call-outline',
+    tone: 'warning',
+    title: (n) => `${n} randevu teyit bekliyor`,
+    sub: 'Bugün ve yarın · arayın ya da mesaj atın',
+    cta: 'Takvim',
+    href: '/takvim',
+  });
+  add(data.missingKvkk, {
+    key: 'kvkk',
+    icon: 'document-text-outline',
+    tone: 'danger',
+    title: (n) => `${n} hastanın KVKK onamı eksik`,
+    sub: 'Bugün ya da yarın gelecek hastalar',
+    cta: 'Hastalar',
+    href: '/hastalar',
+  });
+  add(data.requests, {
+    key: 'talep',
+    icon: 'globe-outline',
+    tone: 'blue',
+    title: (n) => `${n} online randevu talebi`,
+    sub: 'Onaylayın ya da başka saat önerin',
+    cta: 'Yanıtla',
+    href: '/takvim',
+  });
+  add(data.recall, {
+    key: 'recall',
+    icon: 'refresh-outline',
+    tone: 'primary',
+    title: (n) => `${n} hastanın kontrolü geldi`,
+    sub: 'Kontrol süresi doldu, ileri randevusu yok',
+    cta: 'Çağrı gönder',
+    href: '/iletisim',
+  });
+  add(data.lateInstallments, {
+    key: 'taksit',
+    icon: 'card-outline',
+    tone: 'danger',
+    title: (n) => `${n} taksit gecikti`,
+    sub: data.lateAmount ? `Toplam ${formatTL(data.lateAmount)}` : 'Ödeme bekleniyor',
+    cta: 'Kasada aç',
+    href: '/kasa',
+  });
+  add(data.waitlist, {
+    key: 'bekleme',
+    icon: 'hourglass-outline',
+    tone: 'blue',
+    title: (n) => `${n} hasta bekleme listesinde`,
+    sub: 'Boşalan saate yerleştirin',
+    cta: 'Takvim',
+    href: '/takvim',
+  });
+  add(data.lowStock, {
+    key: 'stok',
+    icon: 'cube-outline',
+    tone: 'warning',
+    title: (n) => `${n} malzeme kritik seviyede`,
+    sub: 'Sipariş verilmeli',
+    cta: 'Stok',
+    href: '/stok',
+  });
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.head}>
+        <Text style={styles.title}>İş kutusu</Text>
+        {items.length > 0 ? (
+          <View style={styles.badge}>
+            <Text style={[styles.badgeText, tabular]}>{items.length}</Text>
+          </View>
+        ) : null}
+        <Text style={[styles.sub, { marginLeft: 'auto' }]}>Sistem sizin için topladı</Text>
+      </View>
+      {loading && items.length === 0 ? <ActivityIndicator color={Colors.primary} /> : null}
+      {!loading && items.length === 0 ? (
+        <View style={styles.allGood}>
+          <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+          <Text style={styles.allGoodText}>Her şey yolunda; bekleyen iş yok.</Text>
+        </View>
+      ) : null}
+      {items.map((it) => {
+        const t = toneStyle[it.tone];
+        return (
+          <Pressable
+            key={it.key}
+            onPress={() => router.push(it.href)}
+            accessibilityRole="link"
+            accessibilityLabel={`${it.title}. ${it.cta}`}
+            style={({ hovered, pressed }) => [
+              styles.inboxRow,
+              (hovered || pressed) && { backgroundColor: '#FAFBFA' },
+            ]}>
+            <View style={[styles.inboxIcon, { backgroundColor: t.bg }]}>
+              <Ionicons name={it.icon} size={17} color={t.fg} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.inboxTitle}>{it.title}</Text>
+              <Text style={styles.inboxSub} numberOfLines={1}>
+                {it.sub}
+              </Text>
+            </View>
+            <Text style={styles.inboxCta}>{it.cta} ›</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  title: { fontSize: 18, fontFamily: Fonts.headingSemi, color: Colors.text },
+  sub: { fontSize: 12, color: Colors.textSecondary },
+  live: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primarySoft,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.primary },
+  liveText: { fontSize: 12, fontFamily: Fonts.bodySemi, color: Colors.primaryDeep },
+  flash: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.ink,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+  },
+  flashText: { flex: 1, fontSize: 14, color: '#FFFFFF' },
+  undo: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.mint },
+  columns: { flexDirection: 'row', gap: Spacing.md },
+  columnsNarrow: { flexDirection: 'column' },
+  column: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: Colors.background,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+    minHeight: 180,
+  },
+  columnNarrow: { minHeight: 0 },
+  colHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  colTitle: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
+  colCount: { marginLeft: 'auto', fontSize: 12, color: Colors.textSecondary },
+  colEmpty: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', paddingVertical: 14 },
+  pcard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 10,
+    gap: 8,
+  },
+  pinfo: { gap: 3 },
+  prow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pname: { flex: 1, fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
+  ptime: { fontSize: 12, color: Colors.textSecondary },
+  pwhat: { fontSize: 12, color: '#3B4954' },
+  pwait: { fontSize: 11, fontFamily: Fonts.bodySemi },
+  pbtn: {
+    minHeight: 36,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#D6DDDA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  pbtnPrimary: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  pbtnText: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
+  badge: {
+    backgroundColor: Colors.danger,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+  },
+  badgeText: { fontSize: 12, fontFamily: Fonts.bodyBold, color: '#FFFFFF' },
+  allGood: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  allGoodText: { fontSize: 14, color: Colors.textSecondary },
+  inboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F0F3F2',
+    borderRadius: 8,
+  },
+  inboxIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inboxTitle: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
+  inboxSub: { fontSize: 12, color: Colors.textSecondary },
+  inboxCta: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.primary },
+});

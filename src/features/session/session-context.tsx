@@ -69,7 +69,10 @@ export type Permission =
   | 'indirim.sinirsiz'
   | 'maliyet.oku'
   | 'maliyet.yaz'
-  | 'prim.yonet';
+  | 'prim.yonet'
+  | 'hasta.akis'
+  | 'iletisim.yonet'
+  | 'kasa.kapat';
 
 export type ClinicInfo = {
   id: string;

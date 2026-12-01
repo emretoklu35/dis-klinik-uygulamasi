@@ -32,6 +32,11 @@ export type Appointment = {
   /** Yetki yoksa ya da henüz girilmediyse null. */
   clinical: AppointmentClinical | null;
   createdAt: string;
+  /** Hasta akışı (ISO zaman damgaları): geldi → koltukta → seans bitti → çıktı */
+  arrivedAt?: string;
+  seatedAt?: string;
+  finishedAt?: string;
+  checkedOutAt?: string;
 };
 
 export type AppointmentInput = {

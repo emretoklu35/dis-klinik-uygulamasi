@@ -19,6 +19,8 @@ import { usePatientAppointments } from '@/features/appointments/hooks';
 import { isActive } from '@/features/appointments/utils';
 import { usePatient, useTreatmentPlans, useTreatmentSummaries } from '@/features/patients/hooks';
 import { MedicalCard } from '@/features/patients/medical-card';
+import { PatientMessagesCard } from '@/features/patients/patient-messages';
+import { PrefsCard } from '@/features/patients/prefs-card';
 import { TreatmentPlansTab } from '@/features/patients/treatment-plans';
 import { PaymentsCard } from '@/features/payments/payments-card';
 import { usePatientAccount } from '@/features/payments/payments';
@@ -275,11 +277,26 @@ export default function PatientDetailScreen() {
     ...radiographs.map((r) => parseTeeth(r.tooth)),
   ]);
   const openTreatments = (treatmentList ?? []).filter((t) => t.status !== 'tamamlandi');
+  // Sıradaki adım: devam eden işlem önce, yoksa en eski planlanan
+  const nextTreatment = openTreatments.find((t) => t.status === 'devam') ?? openTreatments.at(-1);
+  const bookAppointment = () =>
+    router.push(
+      { pathname: '/takvim/yeni', params: { patientId: patient.id } },
+      { withAnchor: true },
+    );
   const todayVisits = can('seans.kapat')
     ? appointments.filter(
         (a) => a.start.startsWith(today) && a.status !== 'iptal' && a.status !== 'gelmedi',
       )
     : [];
+  // Bugün henüz uğurlanmamış randevusu varsa "randevu yok" uyarısı gösterilmez
+  const hasTodayVisit = appointments.some(
+    (a) =>
+      a.start.startsWith(today) &&
+      a.status !== 'iptal' &&
+      a.status !== 'gelmedi' &&
+      !a.checkedOutAt,
+  );
   const showTreatments = treatmentList !== null;
   const showMedia = can('rontgen.oku') || can('medya.yukle') || can('medya.istek.oku');
   const showPayments = can('odeme.oku');
@@ -349,6 +366,41 @@ export default function PatientDetailScreen() {
         <>
           {/* Sağlık uyarısı: tedavi öncesi görünür olmalı */}
           <HealthBlock patient={patient} />
+
+          {upcoming[0] ? (
+            <View style={styles.nextCard}>
+              <View style={styles.nextIcon}>
+                <Ionicons name="calendar" size={20} color={Colors.primary} />
+              </View>
+              <View style={styles.nextBody}>
+                <Text style={styles.nextLabel}>Sıradaki adım</Text>
+                <Text style={styles.nextText}>
+                  Sıradaki randevu: {formatDayLong(upcoming[0].start.slice(0, 10))}{' '}
+                  {upcoming[0].start.slice(11, 16)}
+                </Text>
+                <Text style={styles.meta}>
+                  {visitTypeLabels[upcoming[0].visitType]} · {upcoming[0].doctorName}
+                  {nextTreatment ? ` · ${nextTreatment.procedure}` : ''}
+                </Text>
+              </View>
+            </View>
+          ) : nextTreatment && !hasTodayVisit ? (
+            <View style={styles.nextCard}>
+              <View style={[styles.nextIcon, { backgroundColor: Colors.warningSoft }]}>
+                <Ionicons name="alert-circle-outline" size={20} color={Colors.warning} />
+              </View>
+              <View style={styles.nextBody}>
+                <Text style={styles.nextLabel}>Sıradaki adım</Text>
+                <Text style={styles.nextText}>
+                  {nextTreatment.procedure}
+                  {nextTreatment.tooth ? ` (${nextTreatment.tooth})` : ''} · randevu yok
+                </Text>
+              </View>
+              {can('randevu.yaz') ? (
+                <Button label="Randevu ver" icon="add" onPress={bookAppointment} />
+              ) : null}
+            </View>
+          ) : null}
 
           {todayVisits.length > 0 ? (
             <View style={styles.visitCard}>
@@ -470,6 +522,8 @@ export default function PatientDetailScreen() {
                 />
               </Card>
             ) : null}
+
+            <PrefsCard key={patient.id} patient={patient} onSaved={reload} style={gridItem} />
 
             <Card
               title="Ziyaretler"
@@ -641,12 +695,7 @@ export default function PatientDetailScreen() {
                     label="Randevu ver"
                     icon="add"
                     variant="secondary"
-                    onPress={() =>
-                      router.push(
-                        { pathname: '/takvim/yeni', params: { patientId: patient.id } },
-                        { withAnchor: true },
-                      )
-                    }
+                    onPress={bookAppointment}
                   />
                 ) : null
               }>
@@ -671,6 +720,8 @@ export default function PatientDetailScreen() {
               )}
             </Card>
           </Grid>
+
+          <PatientMessagesCard key={patient.id} patient={patient} />
 
           <Card title="İdari not">
             <Text style={patient.adminNote ? styles.notes : styles.empty}>
@@ -805,6 +856,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Spacing.md,
   },
+  nextCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  nextIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nextBody: { flex: 1, minWidth: 180, gap: 2 },
+  nextLabel: {
+    fontSize: 12,
+    fontFamily: Fonts.bodySemi,
+    color: Colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  nextText: { fontSize: 16, fontFamily: Fonts.headingSemi, color: Colors.text },
   hintBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

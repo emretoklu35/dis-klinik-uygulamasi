@@ -13,7 +13,7 @@ export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom }]}>
       {state.routes.map((route, index) => {
-        const item = NavItems.find((n) => n.name === route.name);
+        const item = NavItems.find((n) => n.name === route.name && n.mobile);
         if (!item) return null;
         const focused = state.index === index;
         return (

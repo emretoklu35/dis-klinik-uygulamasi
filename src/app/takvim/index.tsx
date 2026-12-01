@@ -4,9 +4,11 @@ import { Fragment, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, CenteredMessage, Divider, Screen } from '@/components/ui';
-import { Colors, Radius, Spacing } from '@/constants/theme';
-import { nextWorkingDay } from '@/features/appointments/clinic';
+import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { CalendarSidePanel } from '@/features/appointments/calendar-side-panel';
+import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
 import { AppointmentCard, AppointmentChip } from '@/features/appointments/components';
+import { DayBoard } from '@/features/appointments/day-board';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import type { Appointment } from '@/features/appointments/types';
 import { useClinicSession, type ClinicInfo } from '@/features/session/session-context';
@@ -35,6 +37,49 @@ function initialDay(clinic: ClinicInfo) {
   return nextWorkingDay(todayKey(), clinic);
 }
 
+type Mode = 'gun' | 'hafta';
+
+/** Verilen yönde (±1) bir sonraki çalışma günü. */
+function stepWorkingDay(key: string, delta: 1 | -1, clinic: ClinicInfo) {
+  let d = addDays(key, delta);
+  for (let i = 0; i < 7 && !isWorkingDay(d, clinic); i++) d = addDays(d, delta);
+  return d;
+}
+
+/** Dolu dakika / (koltuk × açık dakika × gün), yüzde olarak. */
+function occupancy(items: Appointment[], chairCount: number, clinic: ClinicInfo, dayCount: number) {
+  const capacity = chairCount * (clinic.closeMin - clinic.openMin) * dayCount;
+  if (capacity <= 0) return 0;
+  const booked = items.reduce((sum, a) => sum + (a.status === 'iptal' ? 0 : a.durationMin), 0);
+  return Math.min(100, Math.round((booked / capacity) * 100));
+}
+
+function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
+  const options: { value: Mode; label: string }[] = [
+    { value: 'gun', label: 'Gün' },
+    { value: 'hafta', label: 'Hafta' },
+  ];
+  return (
+    <View style={styles.toggle} accessibilityRole="radiogroup">
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            style={[styles.toggleItem, selected && styles.toggleItemSelected]}>
+            <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function IconButton({
   icon,
   label,
@@ -59,16 +104,19 @@ function IconButton({
 export default function CalendarScreen() {
   const router = useRouter();
   const isWide = useIsWideLayout();
-  const { clinic, can } = useClinicSession();
+  const { clinic, chairs, can } = useClinicSession();
   const canWrite = can('randevu.yaz');
   const [selected, setSelected] = useState(() => initialDay(clinic));
+  // Seçim yapılmadıysa geniş ekranda "Gün", dar ekranda mevcut haftalık görünüm
+  const [modeChoice, setModeChoice] = useState<Mode | null>(null);
+  const mode: Mode = modeChoice ?? (isWide ? 'gun' : 'hafta');
   const weekStart = startOfWeek(selected);
   const days = useMemo(
     () => clinic.workingDays.map((d) => addDays(weekStart, d - 1)),
     [weekStart, clinic.workingDays],
   );
   const weekEnd = days[days.length - 1];
-  const { data, loading, error } = useAppointmentsRange(weekStart, weekEnd);
+  const { data, loading, error, reload } = useAppointmentsRange(weekStart, weekEnd);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Appointment[]>(days.map((d) => [d, []]));
@@ -80,32 +128,58 @@ export default function CalendarScreen() {
   const active = data.filter((a) => a.status !== 'iptal');
   const waiting = data.filter((a) => a.status === 'bekliyor').length;
   const goWeek = (delta: number) => setSelected(addDays(weekStart, delta * 7));
+  const go = (delta: 1 | -1) =>
+    mode === 'gun' ? setSelected(stepWorkingDay(selected, delta, clinic)) : goWeek(delta);
   const newAppointment = (date?: string) =>
     router.push({ pathname: '/takvim/yeni', params: date ? { date } : {} });
 
-  return (
-    <Screen
-      title="Takvim"
-      subtitle={`${formatRange(weekStart, weekEnd)} · ${active.length} randevu${waiting ? ` · ${waiting} onay bekliyor` : ''}`}
-      headerRight={
-        canWrite ? (
-          <Button label="Yeni randevu" icon="add" onPress={() => newAppointment(selected)} />
-        ) : null
-      }>
+  const dayItems = byDay.get(selected) ?? [];
+  const dayActive = dayItems.filter((a) => a.status !== 'iptal');
+  const dayWaiting = dayItems.filter((a) => a.status === 'bekliyor').length;
+  const subtitle =
+    mode === 'gun'
+      ? `${formatDayLong(selected)} · ${dayActive.length} randevu · %${occupancy(dayItems, chairs.length, clinic, 1)} doluluk${dayWaiting ? ` · ${dayWaiting} onay bekliyor` : ''}`
+      : `${formatRange(weekStart, weekEnd)} · ${active.length} randevu · %${occupancy(data, chairs.length, clinic, days.length)} doluluk${waiting ? ` · ${waiting} onay bekliyor` : ''}`;
+  const unit = mode === 'gun' ? 'gün' : 'hafta';
+
+  const main = (
+    <>
       <View style={styles.weekNav}>
-        <IconButton icon="chevron-back" label="Önceki hafta" onPress={() => goWeek(-1)} />
+        <IconButton icon="chevron-back" label={`Önceki ${unit}`} onPress={() => go(-1)} />
         <Pressable
           onPress={() => setSelected(initialDay(clinic))}
           accessibilityRole="button"
           style={styles.todayButton}>
           <Text style={styles.todayText}>Bugün</Text>
         </Pressable>
-        <IconButton icon="chevron-forward" label="Sonraki hafta" onPress={() => goWeek(1)} />
+        <IconButton icon="chevron-forward" label={`Sonraki ${unit}`} onPress={() => go(1)} />
+        <View style={styles.navSpacer} />
+        <ModeToggle value={mode} onChange={setModeChoice} />
       </View>
 
       {error ? (
         <Card>
           <CenteredMessage icon="alert-circle-outline" title={error} />
+        </Card>
+      ) : mode === 'gun' ? (
+        /* Gün: koltuk sütunlu saat ızgarası */
+        <Card style={styles.boardCard}>
+          <View style={styles.boardHead}>
+            <Text style={styles.boardTitle}>{formatDayLong(selected)}</Text>
+            {loading ? <ActivityIndicator color={Colors.primary} /> : null}
+          </View>
+          {isWorkingDay(selected, clinic) ? (
+            <DayBoard
+              day={selected}
+              appointments={dayItems}
+              chairs={chairs}
+              clinic={clinic}
+              canWrite={canWrite}
+              onSlotPress={(start) => newAppointment(start.slice(0, 10))}
+            />
+          ) : (
+            <Text style={styles.empty}>Klinik bu gün kapalı.</Text>
+          )}
         </Card>
       ) : isWide ? (
         /* Geniş ekran: haftanın tüm günleri yan yana */
@@ -200,12 +274,66 @@ export default function CalendarScreen() {
           </Card>
         </>
       )}
+    </>
+  );
+
+  const panel = (
+    <CalendarSidePanel day={selected} dayAppointments={dayItems} onAppointmentsChanged={reload} />
+  );
+
+  return (
+    <Screen
+      title="Takvim"
+      subtitle={subtitle}
+      headerRight={
+        canWrite ? (
+          <Button label="Yeni randevu" icon="add" onPress={() => newAppointment(selected)} />
+        ) : null
+      }>
+      {isWide ? (
+        <View style={styles.layout}>
+          <View style={styles.mainColumn}>{main}</View>
+          <View style={styles.sideColumn}>{panel}</View>
+        </View>
+      ) : (
+        <>
+          {main}
+          {panel}
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  weekNav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  layout: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.lg },
+  mainColumn: { flex: 1, minWidth: 0, gap: Spacing.lg },
+  sideColumn: { width: 320 },
+  weekNav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  navSpacer: { flex: 1 },
+  toggle: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    padding: 3,
+    gap: 3,
+  },
+  toggleItem: {
+    minHeight: 38,
+    minWidth: 64,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleItemSelected: { backgroundColor: Colors.primary },
+  toggleText: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.textSecondary },
+  toggleTextSelected: { color: '#FFFFFF', fontFamily: Fonts.bodySemi },
+  boardCard: { padding: Spacing.lg, borderRadius: 14 },
+  boardHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  boardTitle: { fontSize: 17, fontFamily: Fonts.headingSemi, color: Colors.text },
   iconButton: {
     width: 40,
     height: 40,

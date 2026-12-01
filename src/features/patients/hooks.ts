@@ -73,3 +73,13 @@ export function usePlanApprovals(planId: string | undefined) {
   );
   return useFocusLoad<PlanApproval[]>(load, [], 'Plan onayları yüklenemedi.');
 }
+
+/** Bakiyesi olan hastalar (hasta kimliği → kalan, kuruş). enabled false ise boş. */
+export function usePatientBalances(enabled: boolean) {
+  const { clinic } = useClinicSession();
+  const load = useCallback(
+    () => (enabled ? patientRepository.balances(clinic.id) : Promise.resolve({})),
+    [clinic.id, enabled],
+  );
+  return useFocusLoad<Record<string, number>>(load, {}, 'Bakiyeler yüklenemedi.');
+}

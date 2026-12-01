@@ -328,6 +328,26 @@ export function TreatmentForm({
         </BottomSheet>
       ) : null}
       <View style={styles.actions}>
+        {t && t.status === 'planlandi' && !locked ? (
+          <Button
+            label="Plandan çıkar"
+            icon="trash-outline"
+            variant="secondary"
+            disabled={saving}
+            onPress={async () => {
+              setSaving(true);
+              try {
+                await patientRepository.removePlannedTreatment(t.id);
+                onDone();
+              } catch (err) {
+                setErrors({
+                  form: err instanceof Error ? err.message : 'İşlem plandan çıkarılamadı.',
+                });
+                setSaving(false);
+              }
+            }}
+          />
+        ) : null}
         <Button label="Vazgeç" variant="secondary" onPress={onCancel} disabled={saving} />
         <Button
           label={saving ? 'Kaydediliyor…' : 'Kaydet'}

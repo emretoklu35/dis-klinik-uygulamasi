@@ -1,6 +1,7 @@
 /**
  * Ana Sayfa.
- * Yerleşim: karşılama kartı (hafta şeridi + özet), bilgi bandı, randevu kartları, hızlı işlemler.
+ * Yerleşim: karşılama kartı (hafta şeridi + özet), bilgi bandı, hasta akışı, iş kutusu,
+ * randevu kartları, hızlı işlemler.
  * Veri mevcut kancalardan gelir (randevu, görev); burada kopyalanmaz.
  * Telefonda alt sekme çubuğu, geniş webde sol menü aynen korunur (_layout.tsx).
  */
@@ -26,6 +27,8 @@ import { visitTypeLabels } from '@/features/appointments/clinic';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import type { Appointment } from '@/features/appointments/types';
 import { startTime, statusLabels, statusTone } from '@/features/appointments/utils';
+import { flowStage } from '@/features/flow/flow';
+import { FlowBoard, WorkInbox } from '@/features/flow/home-panels';
 import { MediaHomeCard } from '@/features/radiographs/media-home-card';
 import { useClinicSession, type Permission } from '@/features/session/session-context';
 import { useStockItems } from '@/features/stock/stock';
@@ -191,8 +194,9 @@ const QUICK_ACTIONS: QuickActionDef[] = [
   },
   {
     icon: 'globe-outline',
-    label: 'Online Randevu',
-    soon: true,
+    label: 'Online Talepler',
+    href: '/takvim',
+    permission: 'randevu.oku',
     tint: Colors.primary,
     soft: Colors.primarySoft,
   },
@@ -288,7 +292,11 @@ export default function HomeScreen() {
   const [selected, setSelected] = useState(today);
   const [notice, setNotice] = useState(false);
 
-  const { data: weekAppointments, loading } = useAppointmentsRange(weekDays[0], weekDays[6]);
+  const {
+    data: weekAppointments,
+    loading,
+    reload: reloadAppointments,
+  } = useAppointmentsRange(weekDays[0], weekDays[6]);
   const { data: tasks } = useTasks();
   // Stok Yönetimi düğmesindeki sayı: kritik seviyede ya da son kullanma tarihi yaklaşan malzemeler
   const { data: stockItems } = useStockItems(can('stok.oku'));
@@ -302,8 +310,11 @@ export default function HomeScreen() {
   const completed = dayList.filter((a) => a.status === 'tamamlandi').length;
   const dayTasks = tasks.filter((t) => !t.done && t.dueDate === selected).length;
   const now = nowLocalDateTime();
+  // Bugün: hasta akışında henüz uğurlanmamış herkes; diğer günler: saati gelmemiş randevular
   const remaining = active.filter(
-    (a) => (a.status === 'bekliyor' || a.status === 'onaylandi') && a.start >= now,
+    (a) =>
+      (a.status === 'bekliyor' || a.status === 'onaylandi') &&
+      (selected === today ? flowStage(a) !== 'cikti' : a.start >= now),
   ).length;
   const hasAppointments = (day: string) =>
     weekAppointments.some((a) => a.start.startsWith(day) && a.status !== 'iptal' && mine(a));
@@ -422,7 +433,17 @@ export default function HomeScreen() {
             <Text style={styles.bannerText}>{banner}</Text>
           </View>
 
-          {/* 5. Randevular */}
+          {/* 5. Bugün: hasta akışı ve iş kutusu */}
+          {selected === today && !closed ? (
+            <FlowBoard
+              appointments={weekAppointments.filter((a) => a.start.startsWith(today) && mine(a))}
+              wide={isWide}
+              onChanged={reloadAppointments}
+            />
+          ) : null}
+          <WorkInbox />
+
+          {/* 6. Randevular */}
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Randevular</Text>
             <Link href="/takvim" style={styles.link}>
@@ -448,7 +469,7 @@ export default function HomeScreen() {
             </ScrollView>
           )}
 
-          {/* 6. Hızlı işlemler */}
+          {/* 7. Hızlı işlemler */}
           <Text style={styles.sectionTitle}>Hızlı İşlemler</Text>
           <View style={styles.actions}>
             {actions.map((q) => (

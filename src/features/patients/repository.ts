@@ -4,6 +4,7 @@
  * Hangi satırın görüneceğine veritabanındaki RLS kuralları karar verir.
  */
 
+import type { Database } from '@/lib/database.types';
 import { toClinicLocal } from '@/lib/dates';
 import { unwrap, unwrapMaybe } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
@@ -12,6 +13,7 @@ import type {
   NewPatientInput,
   Patient,
   PatientMedical,
+  PatientPrefs,
   PatientSummary,
   TreatmentInput,
   PlanApproval,
@@ -27,6 +29,10 @@ export interface PatientRepository {
   create(clinicId: string, input: NewPatientInput): Promise<string>;
   /** Sağlık bilgisini kaydeder (yoksa ekler). Yalnızca hekim; RLS ayrıca denetler. */
   saveMedical(clinicId: string, patientId: string, medical: PatientMedical): Promise<void>;
+  /** İletişim izinleri / KVKK / kontrol süresi / kaynak (hasta.temel.yaz; RLS denetler). */
+  updateContactPrefs(id: string, prefs: Partial<PatientPrefs>): Promise<void>;
+  /** Bakiyesi (ücret − ödeme) olan hastalar: hasta kimliği → kalan (kuruş). Yalnızca odeme.oku. */
+  balances(clinicId: string): Promise<Record<string, number>>;
   /** Tedavi kaydı ekler. doctorMemberId aktif hekim olmalı (veritabanı denetler). */
   addTreatment(
     clinicId: string,
@@ -48,6 +54,8 @@ export interface PatientRepository {
   setActivePlan(id: string): Promise<void>;
   copyPlan(id: string, title: string): Promise<string>;
   deletePlan(id: string): Promise<void>;
+  /** Henüz başlanmamış işlemi (kilitsiz plandan) çıkarır; bağlı kaydı olan işlem çıkarılamaz */
+  removePlannedTreatment(id: string): Promise<void>;
   /** Hasta onayı: plan kilitlenir (fiyatlar ve işlemler değişmez) */
   lockPlan(id: string): Promise<void>;
   /** Yalnızca plan.kilit.ac yetkisi (klinik sahibi) */
@@ -76,7 +84,9 @@ class SupabasePatientRepository implements PatientRepository {
     const [patients, upcoming, past] = await Promise.all([
       supabase
         .from('patients')
-        .select('id, first_name, last_name, phone, has_allergy_alert')
+        .select(
+          'id, first_name, last_name, phone, has_allergy_alert, birth_date, created_at, sms_ok, whatsapp_ok',
+        )
         .eq('clinic_id', clinicId)
         .is('archived_at', null),
       supabase
@@ -118,6 +128,10 @@ class SupabasePatientRepository implements PatientRepository {
         lastName: p.last_name,
         phone: p.phone,
         hasAllergyAlert: p.has_allergy_alert,
+        birthDate: nn(p.birth_date),
+        createdAt: p.created_at,
+        smsOk: p.sms_ok,
+        whatsappOk: p.whatsapp_ok,
         lastVisit: last.get(p.id),
         nextAppointment: next.get(p.id),
       }))
@@ -134,7 +148,7 @@ class SupabasePatientRepository implements PatientRepository {
       await supabase
         .from('patients')
         .select(
-          'id, first_name, last_name, phone, email, birth_date, gender, admin_note, has_allergy_alert, created_at',
+          'id, first_name, last_name, phone, email, birth_date, gender, admin_note, has_allergy_alert, created_at, sms_ok, whatsapp_ok, call_ok, kvkk_signed_at, recall_months, referral_source',
         )
         .eq('clinic_id', clinicId)
         .eq('id', id)
@@ -194,6 +208,14 @@ class SupabasePatientRepository implements PatientRepository {
       adminNote: nn(p.admin_note),
       hasAllergyAlert: p.has_allergy_alert,
       createdAt: p.created_at,
+      prefs: {
+        smsOk: p.sms_ok,
+        whatsappOk: p.whatsapp_ok,
+        callOk: p.call_ok,
+        kvkkSignedAt: nn(p.kvkk_signed_at),
+        recallMonths: p.recall_months,
+        referralSource: nn(p.referral_source),
+      },
       medical,
       treatments,
     };
@@ -270,6 +292,36 @@ class SupabasePatientRepository implements PatientRepository {
         'Sağlık bilgisi kaydedilemedi.',
       );
     }
+  }
+
+  async updateContactPrefs(id: string, prefs: Partial<PatientPrefs>) {
+    const values: Database['public']['Tables']['patients']['Update'] = {};
+    if (prefs.smsOk !== undefined) values.sms_ok = prefs.smsOk;
+    if (prefs.whatsappOk !== undefined) values.whatsapp_ok = prefs.whatsappOk;
+    if (prefs.callOk !== undefined) values.call_ok = prefs.callOk;
+    if ('kvkkSignedAt' in prefs) values.kvkk_signed_at = prefs.kvkkSignedAt ?? null;
+    if (prefs.recallMonths !== undefined) values.recall_months = prefs.recallMonths;
+    if ('referralSource' in prefs) values.referral_source = prefs.referralSource?.trim() || null;
+    unwrap(
+      await supabase.from('patients').update(values).eq('id', id).select('id').single(),
+      'Hasta bilgisi güncellenemedi.',
+    );
+  }
+
+  async balances(clinicId: string) {
+    const rows = unwrap(
+      await supabase
+        .from('patient_balances')
+        .select('patient_id, total_charged, total_paid')
+        .eq('clinic_id', clinicId),
+      'Bakiyeler yüklenemedi.',
+    );
+    const out: Record<string, number> = {};
+    for (const r of rows) {
+      const remaining = (r.total_charged ?? 0) - (r.total_paid ?? 0);
+      if (r.patient_id && remaining > 0) out[r.patient_id] = remaining;
+    }
+    return out;
   }
 
   async addTreatment(
@@ -398,6 +450,11 @@ class SupabasePatientRepository implements PatientRepository {
   async deletePlan(id: string) {
     const { error } = await supabase.rpc('delete_treatment_plan', { p_plan: id });
     if (error) throw new Error(error.message || 'Plan silinemedi.');
+  }
+
+  async removePlannedTreatment(id: string) {
+    const { error } = await supabase.rpc('remove_planned_treatment', { p_treatment: id });
+    if (error) throw new Error(error.message || 'İşlem plandan çıkarılamadı.');
   }
 
   async lockPlan(id: string) {

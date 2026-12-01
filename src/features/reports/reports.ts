@@ -186,7 +186,58 @@ export type UnfinishedPlan = {
   nextAppointment?: string;
 };
 
+/** Hekim performansı: dönemde bir hekimin özeti (tutarlar kuruş) */
+export type DoctorPerformance = {
+  doctorId: string;
+  doctorName: string;
+  visits: number;
+  patients: number;
+  newPatients: number;
+  booked: number;
+  noShow: number;
+  cancelled: number;
+  avgWaitMin?: number;
+  chairMinutes: number;
+  doneCount: number;
+  doneAmount: number;
+  collected: number;
+  plansCreated: number;
+  plansAccepted: number;
+};
+
+/** Aynı uzunlukta bir önceki dönem (karşılaştırma için) */
+export function previousRange(r: DateRange): DateRange {
+  const days = rangeDays(r);
+  return { from: addDays(r.from, -days), to: addDays(r.from, -1) };
+}
+
 export const reportsRepository = {
+  async doctorPerformance(clinicId: string, r: DateRange): Promise<DoctorPerformance[]> {
+    const { data, error } = await supabase.rpc('report_doctor_performance', {
+      p_clinic: clinicId,
+      p_from: r.from,
+      p_to: r.to,
+    });
+    if (error) throw toAppError(error, 'Rapor yüklenemedi.');
+    return (data ?? []).map((x) => ({
+      doctorId: x.doctor_member_id,
+      doctorName: x.doctor_name,
+      visits: x.visits,
+      patients: x.patients,
+      newPatients: x.new_patients,
+      booked: x.booked,
+      noShow: x.no_show,
+      cancelled: x.cancelled,
+      avgWaitMin: x.avg_wait_min ?? undefined,
+      chairMinutes: x.chair_minutes,
+      doneCount: x.done_count,
+      doneAmount: Number(x.done_amount),
+      collected: Number(x.collected),
+      plansCreated: x.plans_created,
+      plansAccepted: x.plans_accepted,
+    }));
+  },
+
   async unfinishedPlans(clinicId: string, r: DateRange): Promise<UnfinishedPlan[]> {
     const { data, error } = await supabase.rpc('report_unfinished_plans', {
       p_clinic: clinicId,

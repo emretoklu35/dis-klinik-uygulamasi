@@ -1278,6 +1278,11 @@ isOneToOne: false
               "amount": number,"completed_at": string,"doctor_member_id": string,"doctor_name": string,"done_on": string,"patient_id": string,"patient_name": string,"procedure": string,"tooth": string,"treatment_id": string
             }[]
                            },
+"report_doctor_performance":
+{ Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
+              "avg_wait_min": number,"booked": number,"cancelled": number,"chair_minutes": number,"collected": number,"doctor_member_id": string,"doctor_name": string,"done_amount": number,"done_count": number,"new_patients": number,"no_show": number,"patients": number,"plans_accepted": number,"plans_created": number,"visits": number
+            }[]
+                           },
 "report_expenses":
 { Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
               "amount": number,"day": string,"detail": string,"doctor_name": string,"kind": string,"label": string,"ref": string

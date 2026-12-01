@@ -28,7 +28,7 @@ import { formatTL } from '@/lib/money';
 export default function CompletedTreatmentsReport() {
   const { can } = useClinicSession();
   const all = can('rapor.oku');
-  const params = useLocalSearchParams<{ from?: string; to?: string }>();
+  const params = useLocalSearchParams<{ from?: string; to?: string; hekim?: string }>();
   // Raporlar ana ekranından gelinirse oradaki dönem; yoksa son 30 gün
   const [range, setRange] = useState<DateRange>(() =>
     params.from &&
@@ -42,7 +42,7 @@ export default function CompletedTreatmentsReport() {
     reportsRepository.completedTreatments,
     range,
   );
-  const [doctor, setDoctor] = useState<string | null>(null);
+  const [doctor, setDoctor] = useState<string | null>(params.hekim ?? null);
 
   const doctors = [...new Map(data.map((t) => [t.doctorId, t.doctorName])).entries()];
   const rows = data.filter((t) => !doctor || t.doctorId === doctor);

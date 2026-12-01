@@ -76,6 +76,15 @@ const REPORTS: Report[] = [
     forPayments: true,
   },
   {
+    key: 'hekim',
+    group: 'tedavi',
+    title: 'Hekim Performansı',
+    sub: 'Hekim başına seans, hasta, gelir, tahsilat ve plan kabulü',
+    icon: 'podium-outline',
+    href: '/raporlar/hekim',
+    forDoctor: true,
+  },
+  {
     key: 'yarim',
     group: 'tedavi',
     title: 'Yarım Kalan Tedaviler',

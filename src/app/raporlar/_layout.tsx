@@ -18,6 +18,7 @@ export default function ReportsLayout() {
       }}>
       <Stack.Screen name="index" options={{ title: 'Raporlar' }} />
       <Stack.Screen name="gun-sonu" options={{ title: 'Gün sonu Raporu' }} />
+      <Stack.Screen name="hekim" options={{ title: 'Hekim Performansı' }} />
       <Stack.Screen name="tedavi" options={{ title: 'Tamamlanan Tedavi Raporu' }} />
       <Stack.Screen name="prim" options={{ title: 'Doktor Prim Raporu' }} />
       <Stack.Screen name="taksitler" options={{ title: 'Taksit Takibi' }} />

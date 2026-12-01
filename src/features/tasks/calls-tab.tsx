@@ -29,7 +29,7 @@ const outcomes: { value: CallOutcome; label: string }[] = [
   { value: 'istemiyor', label: 'İstemiyor' },
 ];
 
-const reasonOrder: CallReason[] = ['gelmedi', 'sonrasi', 'taksit', 'yarim', 'kontrol'];
+const reasonOrder: CallReason[] = ['gelmedi', 'sonraki', 'sonrasi', 'taksit', 'yarim', 'kontrol'];
 
 export function CallsTab() {
   const router = useRouter();
@@ -206,11 +206,19 @@ export function CallsTab() {
 
                 {outcome === 'randevu' ? (
                   <Pressable
-                    onPress={() => router.push('/takvim')}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/takvim/yeni',
+                        params:
+                          c.reason === 'sonraki' && c.refId
+                            ? { patientId: c.patientId, sonraki: c.refId }
+                            : { patientId: c.patientId },
+                      })
+                    }
                     accessibilityRole="link"
                     style={styles.calLink}>
                     <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
-                    <Text style={styles.calLinkText}>Takvimde aç</Text>
+                    <Text style={styles.calLinkText}>Randevuyu takvime gir</Text>
                   </Pressable>
                 ) : null}
 

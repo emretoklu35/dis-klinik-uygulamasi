@@ -11,7 +11,7 @@ import { formatTL } from '@/lib/money';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
 
-export type CallReason = 'gelmedi' | 'sonrasi' | 'kontrol' | 'taksit' | 'yarim';
+export type CallReason = 'gelmedi' | 'sonraki' | 'sonrasi' | 'kontrol' | 'taksit' | 'yarim';
 export type CallOutcome = 'randevu' | 'ulasilamadi' | 'sonra' | 'istemiyor';
 
 export type CallItem = {
@@ -39,6 +39,12 @@ export const reasonInfo: Record<
     color: '#B42318',
     soft: '#FDE8E6',
     source: 'Son 7 günde randevusuna gelmeyen, yeni randevusu olmayan hasta',
+  },
+  sonraki: {
+    label: 'Sonraki seans',
+    color: '#1E4FBF',
+    soft: '#EEF2FB',
+    source: 'Hekimin istediği sonraki seans için randevu verilmeden çıkan hasta',
   },
   sonrasi: {
     label: 'Tedavi sonrası',
@@ -83,6 +89,15 @@ export function callContext(c: CallItem) {
   switch (c.reason) {
     case 'gelmedi':
       return `${day(c.refAt)} ${time(c.refAt)} · ${c.label ?? ''} randevusuna gelmedi`;
+    case 'sonraki': {
+      const target =
+        c.refAt && c.n1 !== undefined ? new Date(Date.parse(c.refAt) + c.n1 * 864e5) : undefined;
+      return `Hekim istedi: ${c.label ?? 'sonraki seans'} · ${c.n2 ?? '?'} dk${
+        target
+          ? ` · ${target.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} civarı`
+          : ''
+      } · randevu verilmedi`;
+    }
     case 'sonrasi':
       return `${day(c.refAt)} · ${c.label ?? 'tedavi'} · ağrı, kanama, şişlik sorulacak`;
     case 'taksit': {

@@ -4,7 +4,8 @@ import { ActivityIndicator } from 'react-native';
 import { Screen } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { AppointmentForm, emptyAppointmentForm } from '@/features/appointments/form';
-import { isWorkingDay } from '@/features/appointments/clinic';
+import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
+import { useNextVisit } from '@/features/appointments/next-visits';
 import { appointmentRepository } from '@/features/appointments/repository';
 import { usePatient } from '@/features/patients/hooks';
 import { fullName } from '@/features/patients/utils';
@@ -21,10 +22,15 @@ function validDateParam(clinic: ClinicInfo, date?: string) {
 export default function NewAppointmentScreen() {
   const router = useRouter();
   const session = useClinicSession();
-  const { date, patientId } = useLocalSearchParams<{ date?: string; patientId?: string }>();
+  const { date, patientId, sonraki } = useLocalSearchParams<{
+    date?: string;
+    patientId?: string;
+    sonraki?: string;
+  }>();
   const { data: patient, loading } = usePatient(patientId);
+  const { data: next, loading: nextLoading } = useNextVisit(sonraki);
 
-  if (patientId && loading) {
+  if ((patientId && loading) || (sonraki && nextLoading)) {
     return (
       <Screen inStack>
         <ActivityIndicator color={Colors.primary} style={{ paddingVertical: Spacing.xxl }} />
@@ -33,8 +39,21 @@ export default function NewAppointmentScreen() {
   }
 
   const dateParam = validDateParam(session.clinic, date);
+  // Hekimin istediği sonraki seans: hedef gün (geçmişse bugünden sonraki ilk iş günü), süre, hekim
+  const nextDay = next
+    ? nextWorkingDay(next.targetDay > todayKey() ? next.targetDay : todayKey(), session.clinic)
+    : undefined;
   const initial = emptyAppointmentForm(session, {
     ...(dateParam ? { date: dateParam } : {}),
+    ...(next
+      ? {
+          date: dateParam ?? nextDay,
+          durationMin: next.durationMin,
+          doctorMemberId: next.doctorId,
+          visitType: 'tedavi' as const,
+          deskNote: `${next.procedure}${next.note ? ` · ${next.note}` : ''}`,
+        }
+      : {}),
     patient: patient ? { id: patient.id, name: fullName(patient), phone: patient.phone } : null,
   });
 
@@ -44,7 +63,7 @@ export default function NewAppointmentScreen() {
       <Stack.Screen options={{ title: 'Yeni Randevu' }} />
       <AppointmentForm
         // Hasta yüklendiğinde formun başlangıç değerleriyle yeniden kurulması için
-        key={patient?.id ?? 'bos'}
+        key={`${patient?.id ?? 'bos'}-${next?.id ?? ''}`}
         initial={initial}
         submitLabel="Kaydet"
         onCancel={() => router.back()}

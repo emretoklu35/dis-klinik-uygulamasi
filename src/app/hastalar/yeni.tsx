@@ -7,7 +7,8 @@ import { Colors, Spacing } from '@/constants/theme';
 import { patientRepository } from '@/features/patients/repository';
 import { useClinicSession } from '@/features/session/session-context';
 import type { Gender } from '@/features/patients/types';
-import { genderLabels, parseTurkishDate, splitList } from '@/features/patients/utils';
+import { AnamnesisFields, fromFormValue, type AnamnesisValue } from '@/features/patients/anamnesis';
+import { genderLabels, parseTurkishDate } from '@/features/patients/utils';
 
 type Form = {
   firstName: string;
@@ -16,8 +17,6 @@ type Form = {
   email: string;
   birthDate: string;
   gender: Gender;
-  allergies: string;
-  conditions: string;
   clinicalNotes: string;
   adminNote: string;
 };
@@ -31,8 +30,6 @@ const empty: Form = {
   email: '',
   birthDate: '',
   gender: 'belirtilmedi',
-  allergies: '',
-  conditions: '',
   clinicalNotes: '',
   adminNote: '',
 };
@@ -64,7 +61,9 @@ export default function NewPatientScreen() {
   const router = useRouter();
   const { clinic, can } = useClinicSession();
   const canWriteMedical = can('saglik.detay.yaz');
+  const canNote = can('saglik.not.yaz');
   const [form, setForm] = useState<Form>(empty);
+  const [health, setHealth] = useState<AnamnesisValue>({ answers: {}, allergies: '' });
   const [errors, setErrors] = useState<Errors>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -98,12 +97,11 @@ export default function NewPatientScreen() {
           : undefined,
         gender: form.gender,
         adminNote: form.adminNote.trim() || undefined,
-        // Sağlık bilgisi yalnızca hekim yetkisiyle gönderilir (veritabanı da ayrıca denetler).
+        // Sağlık bilgisi yetkiyle gönderilir; hekim dışı giriş hekim onayına düşer (veritabanı).
         medical: canWriteMedical
           ? {
-              allergies: splitList(form.allergies),
-              conditions: splitList(form.conditions),
-              clinicalNotes: form.clinicalNotes.trim() || undefined,
+              ...fromFormValue(health),
+              clinicalNotes: canNote ? form.clinicalNotes.trim() || undefined : undefined,
             }
           : undefined,
       });
@@ -212,33 +210,24 @@ export default function NewPatientScreen() {
       </Card>
 
       {canWriteMedical ? (
-        <Card title="Sağlık bilgileri (yalnızca hekim)">
-          <TextField
-            label="Alerjiler"
-            value={form.allergies}
-            onChangeText={set('allergies')}
-            placeholder="Ör. Penisilin, Lateks"
-            hint="Birden fazlaysa virgülle ayırın. Diğer personel yalnızca “Alerji kaydı var” uyarısını görür."
-          />
-          <TextField
-            label="Kronik hastalıklar / ilaçlar"
-            value={form.conditions}
-            onChangeText={set('conditions')}
-            placeholder="Ör. Hipertansiyon, Kan sulandırıcı"
-            hint="Birden fazlaysa virgülle ayırın."
-          />
-          <TextField
-            label="Klinik not"
-            value={form.clinicalNotes}
-            onChangeText={set('clinicalNotes')}
-            placeholder="Yalnızca hekimlerin göreceği not"
-            multiline
-          />
+        <Card title="Sağlık bilgileri (anamnez)">
+          <Text style={styles.footnote}>
+            Hastanın doldurduğu formdaki yanıtları işaretleyin. Hekim dışında girilen bilgi hekim
+            onayına düşer; uyarılar hemen çalışır.
+          </Text>
+          <AnamnesisFields value={health} onChange={setHealth} />
+          {canNote ? (
+            <TextField
+              label="Klinik not (yalnızca hekim)"
+              value={form.clinicalNotes}
+              onChangeText={set('clinicalNotes')}
+              placeholder="Yalnızca hekimlerin göreceği not"
+              multiline
+            />
+          ) : null}
         </Card>
       ) : (
-        <Text style={styles.footnote}>
-          Alerji ve sağlık bilgilerini hekim, hasta kartından girer.
-        </Text>
+        <Text style={styles.footnote}>Sağlık bilgilerini klinik ekip hasta kartından girer.</Text>
       )}
 
       {errorCount > 0 ? (

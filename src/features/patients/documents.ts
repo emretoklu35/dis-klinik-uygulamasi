@@ -1,7 +1,7 @@
 /**
  * Hasta belgeleri: el yazısı ve ıslak imzalı kâğıt formların fotoğrafı/taraması.
  * Dosyalar değiştirilemez ve silinemez; yönetim gerekçeyle "geçersiz" sayabilir.
- * Anamnez sağlık bilgisi içerir: dosyasını yalnızca hekim açar (depolama kuralı).
+ * Anamnez sağlık bilgisi içerir: dosyasını yalnızca sağlık bilgisi yetkisi olanlar açar.
  */
 
 import { useCallback } from 'react';
@@ -26,7 +26,7 @@ export const documentKinds: Record<DocumentKind, { label: string; hint: string; 
     },
     anamnez: {
       label: 'Anamnez formu',
-      hint: 'Sağlık bilgisi içerir: yalnızca hekim açabilir.',
+      hint: 'Yükledikten sonra yanıtları hastanın Sağlık bilgileri kartına işaretleyin; hekim onaylar.',
       health: true,
     },
     tedavi_onam: {

@@ -635,17 +635,29 @@ isOneToOne: false
                   ]
                 },"patient_medical": {
                   Row: {
-                    "allergies": (string)[],"clinic_id": string,"clinical_notes": string | null,"conditions": (string)[],"patient_id": string,"updated_at": string
+                    "allergies": (string)[],"anamnesis": NonNullable<Json>,"approved_at": string | null,"approved_by": string | null,"clinic_id": string,"conditions": (string)[],"entered_at": string | null,"entered_by": string | null,"patient_id": string,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allergies"?: (string)[],"clinic_id": string,"clinical_notes"?: string | null,"conditions"?: (string)[],"patient_id": string,"updated_at"?: string
+                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id": string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"patient_id": string,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "allergies"?: (string)[],"clinic_id"?: string,"clinical_notes"?: string | null,"conditions"?: (string)[],"patient_id"?: string,"updated_at"?: string
+                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id"?: string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"patient_id"?: string,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "patient_medical_clinic_id_approved_by_fkey"
+      columns: ["clinic_id","approved_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "patient_medical_clinic_id_entered_by_fkey"
+      columns: ["clinic_id","entered_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
       foreignKeyName: "patient_medical_clinic_id_patient_id_fkey"
       columns: ["clinic_id","patient_id"]
 isOneToOne: false
@@ -653,6 +665,32 @@ isOneToOne: false
       referencedColumns: ["clinic_id","patient_id"]
     },{
       foreignKeyName: "patient_medical_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
+                },"patient_medical_notes": {
+                  Row: {
+                    "clinic_id": string,"note": string,"patient_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"note": string,"patient_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "clinic_id"?: string,"note"?: string,"patient_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "patient_medical_notes_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "patient_medical_notes_clinic_id_patient_id_fkey"
       columns: ["clinic_id","patient_id"]
 isOneToOne: false
       referencedRelation: "patients"
@@ -1330,6 +1368,9 @@ isOneToOne: false
                            },
 "apply_plan_discount":
 { Args: { "p_mode": string,"p_plan": string,"p_treatments": (string)[],"p_value": number }; Returns: undefined
+                           },
+"approve_medical":
+{ Args: { "p_patient": string }; Returns: undefined
                            },
 "call_list":
 { Args: { "p_clinic": string }; Returns: {

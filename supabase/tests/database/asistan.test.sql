@@ -17,7 +17,7 @@ set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","r
 select results_eq('select count(*)::int from patients', array[6], 'Asistan hastaları bulabilir');
 select is((select has_allergy_alert from patients where id = 'e0000000-0000-4000-8000-000000000003'), true,
   'Asistan alerji işaretini görür (ör. lateks)');
-select is_empty('select * from patient_medical', 'Asistan sağlık ayrıntısını göremez');
+select isnt_empty('select * from patient_medical', 'Asistan sağlık ayrıntısını görür (alerji, ilaç)');
 select is_empty('select * from treatments', 'Asistan tedavi listesini göremez');
 select is_empty('select * from appointment_clinical', 'Asistan randevu işlem ayrıntısını göremez');
 

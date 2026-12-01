@@ -79,6 +79,15 @@ export type TreatmentInput = {
 export type PatientMedical = {
   allergies: string[];
   conditions: string[];
+  /** Anamnez yanıtları (evet/hayır ve metin alanları) */
+  anamnesis?: Record<string, boolean | string | undefined>;
+  /** Hekim dışında biri girdiyse hekim onayı bekler */
+  status?: 'onayli' | 'onay_bekliyor';
+  enteredByName?: string;
+  enteredAt?: string;
+  approvedByName?: string;
+  approvedAt?: string;
+  /** Yalnızca hekim (klinik not ayrı tabloda) */
   clinicalNotes?: string;
 };
 
@@ -92,7 +101,7 @@ export type Patient = {
   gender: Gender;
   /** İdari not (ör. "veli ile geliyor"). Herkes görür. */
   adminNote?: string;
-  /** Alerji kaydı var mı? Ayrıntı yalnızca hekime açık. */
+  /** Alerji kaydı var mı? (Sağlık bilgisi yetkisi olmayanlar için tek işaret.) */
   hasAllergyAlert: boolean;
   createdAt: string;
   /** İletişim izinleri, KVKK, kontrol süresi ve kaynak */
@@ -124,7 +133,7 @@ export type NewPatientInput = {
   birthDate?: string;
   gender: Gender;
   adminNote?: string;
-  /** Yalnızca hekim girebilir; diğer roller için gönderilmez. */
+  /** Sağlık bilgisi girme yetkisi olanlar gönderir. */
   medical?: PatientMedical;
 };
 

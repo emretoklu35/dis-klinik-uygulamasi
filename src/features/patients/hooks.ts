@@ -16,10 +16,15 @@ export function usePatientList(query: string) {
 
 export function usePatient(id: string | undefined) {
   const { clinic, can } = useClinicSession();
-  const canSeeMedical = can('saglik.detay.oku');
+  const medical = can('saglik.detay.oku');
+  const treatments = can('tedavi.oku');
+  const clinicalNotes = can('saglik.not.oku');
   const load = useCallback(
-    () => (id ? patientRepository.get(clinic.id, id, canSeeMedical) : Promise.resolve(null)),
-    [clinic.id, id, canSeeMedical],
+    () =>
+      id
+        ? patientRepository.get(clinic.id, id, { medical, treatments, clinicalNotes })
+        : Promise.resolve(null),
+    [clinic.id, id, medical, treatments, clinicalNotes],
   );
   return useFocusLoad<Patient | null>(load, null, 'Hasta yüklenemedi.');
 }

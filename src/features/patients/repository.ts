@@ -4,9 +4,9 @@
  * Hangi satırın görüneceğine veritabanındaki RLS kuralları karar verir.
  */
 
-import type { Database } from '@/lib/database.types';
+import type { Database, Json } from '@/lib/database.types';
 import { toClinicLocal } from '@/lib/dates';
-import { unwrap, unwrapMaybe } from '@/lib/db-errors';
+import { toAppError, unwrap, unwrapMaybe } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 
 import type {
@@ -25,10 +25,16 @@ import { fullName, normalizeForSearch } from './utils';
 export interface PatientRepository {
   list(clinicId: string, query?: string): Promise<PatientSummary[]>;
   /** canSeeMedical: sağlık ayrıntısı/tedavi yetkisi (yoksa bu alanlar null döner). */
-  get(clinicId: string, id: string, canSeeMedical: boolean): Promise<Patient | null>;
+  get(
+    clinicId: string,
+    id: string,
+    access: { medical: boolean; treatments: boolean; clinicalNotes: boolean },
+  ): Promise<Patient | null>;
   create(clinicId: string, input: NewPatientInput): Promise<string>;
   /** Sağlık bilgisini kaydeder (yoksa ekler). Yalnızca hekim; RLS ayrıca denetler. */
   saveMedical(clinicId: string, patientId: string, medical: PatientMedical): Promise<void>;
+  saveClinicalNote(clinicId: string, patientId: string, note: string): Promise<void>;
+  approveMedical(patientId: string): Promise<void>;
   /** İletişim izinleri / KVKK / kontrol süresi / kaynak (hasta.temel.yaz; RLS denetler). */
   updateContactPrefs(id: string, prefs: Partial<PatientPrefs>): Promise<void>;
   /** Bakiyesi (ücret − ödeme) olan hastalar: hasta kimliği → kalan (kuruş). Yalnızca odeme.oku. */
@@ -143,7 +149,11 @@ class SupabasePatientRepository implements PatientRepository {
       .sort((a, b) => fullName(a).localeCompare(fullName(b), 'tr'));
   }
 
-  async get(clinicId: string, id: string, canSeeMedical: boolean) {
+  async get(
+    clinicId: string,
+    id: string,
+    access: { medical: boolean; treatments: boolean; clinicalNotes: boolean },
+  ) {
     const p = unwrapMaybe(
       await supabase
         .from('patients')
@@ -159,42 +169,61 @@ class SupabasePatientRepository implements PatientRepository {
 
     let medical: Patient['medical'] = null;
     let treatments: Patient['treatments'] = null;
-    if (canSeeMedical) {
-      const [m, t] = await Promise.all([
-        supabase
-          .from('patient_medical')
-          .select('allergies, conditions, clinical_notes')
-          .eq('patient_id', id)
-          .maybeSingle(),
-        supabase
-          .from('treatments')
-          .select(
-            'id, performed_on, procedure, kind, tooth, status, note, plan_id, amount, list_amount, price_item_id, doctor_member_id, clinic_members(display_name)',
-          )
-          .eq('patient_id', id)
-          .order('performed_on', { ascending: false }),
+    {
+      const [m, t, n] = await Promise.all([
+        access.medical
+          ? supabase
+              .from('patient_medical')
+              .select(
+                'allergies, conditions, anamnesis, status, entered_at, approved_at, enterer:clinic_members!patient_medical_clinic_id_entered_by_fkey(display_name), approver:clinic_members!patient_medical_clinic_id_approved_by_fkey(display_name)',
+              )
+              .eq('patient_id', id)
+              .maybeSingle()
+          : null,
+        access.treatments
+          ? supabase
+              .from('treatments')
+              .select(
+                'id, performed_on, procedure, kind, tooth, status, note, plan_id, amount, list_amount, price_item_id, doctor_member_id, clinic_members(display_name)',
+              )
+              .eq('patient_id', id)
+              .order('performed_on', { ascending: false })
+          : null,
+        access.clinicalNotes
+          ? supabase.from('patient_medical_notes').select('note').eq('patient_id', id).maybeSingle()
+          : null,
       ]);
-      const med = unwrapMaybe(m, 'Sağlık bilgisi yüklenemedi.');
-      medical = {
-        allergies: med?.allergies ?? [],
-        conditions: med?.conditions ?? [],
-        clinicalNotes: nn(med?.clinical_notes),
-      };
-      treatments = unwrap(t, 'Tedaviler yüklenemedi.').map((r) => ({
-        id: r.id,
-        date: r.performed_on,
-        procedure: r.procedure,
-        kind: r.kind,
-        tooth: nn(r.tooth),
-        doctorMemberId: r.doctor_member_id,
-        doctorName: r.clinic_members?.display_name ?? '—',
-        status: r.status,
-        note: nn(r.note),
-        planId: r.plan_id,
-        amount: nn(r.amount),
-        listAmount: nn(r.list_amount),
-        priceItemId: nn(r.price_item_id),
-      }));
+      if (m) {
+        const med = unwrapMaybe(m, 'Sağlık bilgisi yüklenemedi.');
+        const note = n ? unwrapMaybe(n, 'Klinik not yüklenemedi.') : null;
+        medical = {
+          allergies: med?.allergies ?? [],
+          conditions: med?.conditions ?? [],
+          anamnesis: (med?.anamnesis as PatientMedical['anamnesis']) ?? {},
+          status: (med?.status as PatientMedical['status']) ?? 'onayli',
+          enteredByName: (med?.enterer as { display_name: string } | null)?.display_name,
+          enteredAt: nn(med?.entered_at),
+          approvedByName: (med?.approver as { display_name: string } | null)?.display_name,
+          approvedAt: nn(med?.approved_at),
+          clinicalNotes: nn(note?.note),
+        };
+      }
+      if (t)
+        treatments = unwrap(t, 'Tedaviler yüklenemedi.').map((r) => ({
+          id: r.id,
+          date: r.performed_on,
+          procedure: r.procedure,
+          kind: r.kind,
+          tooth: nn(r.tooth),
+          doctorMemberId: r.doctor_member_id,
+          doctorName: r.clinic_members?.display_name ?? '—',
+          status: r.status,
+          note: nn(r.note),
+          planId: r.plan_id,
+          amount: nn(r.amount),
+          listAmount: nn(r.list_amount),
+          priceItemId: nn(r.price_item_id),
+        }));
     }
 
     return {
@@ -241,19 +270,28 @@ class SupabasePatientRepository implements PatientRepository {
     );
 
     const m = input.medical;
-    if (m && (m.allergies.length || m.conditions.length || m.clinicalNotes)) {
+    if (
+      m &&
+      (m.allergies.length ||
+        m.conditions.length ||
+        m.clinicalNotes ||
+        Object.keys(m.anamnesis ?? {}).length)
+    ) {
       // Sağlık bilgisi ayrı tabloda. Bu adım başarısız olursa hasta kaydı yine de oluşmuştur.
       // (İleride iki adım tek veritabanı işlemine alınacak.)
-      unwrap(
-        await supabase.from('patient_medical').insert({
-          patient_id: created.id,
-          clinic_id: clinicId,
-          allergies: m.allergies,
-          conditions: m.conditions,
-          clinical_notes: m.clinicalNotes ?? null,
-        }),
-        'Hasta kaydedildi ama sağlık bilgisi kaydedilemedi.',
-      );
+      if (m.allergies.length || m.conditions.length || Object.keys(m.anamnesis ?? {}).length) {
+        unwrap(
+          await supabase.from('patient_medical').insert({
+            patient_id: created.id,
+            clinic_id: clinicId,
+            allergies: m.allergies,
+            conditions: m.conditions,
+            anamnesis: (m.anamnesis ?? {}) as NonNullable<Json>,
+          }),
+          'Hasta kaydedildi ama sağlık bilgisi kaydedilemedi.',
+        );
+      }
+      if (m.clinicalNotes) await this.saveClinicalNote(clinicId, created.id, m.clinicalNotes);
     }
     return created.id;
   }
@@ -262,7 +300,7 @@ class SupabasePatientRepository implements PatientRepository {
     const values = {
       allergies: medical.allergies,
       conditions: medical.conditions,
-      clinical_notes: medical.clinicalNotes ?? null,
+      anamnesis: (medical.anamnesis ?? {}) as NonNullable<Json>,
     };
     const existing = unwrapMaybe(
       await supabase
@@ -292,6 +330,53 @@ class SupabasePatientRepository implements PatientRepository {
         'Sağlık bilgisi kaydedilemedi.',
       );
     }
+  }
+
+  /** Klinik not (yalnızca hekim). Boşsa silinir. */
+  async saveClinicalNote(clinicId: string, patientId: string, note: string) {
+    const text = note.trim();
+    if (!text) {
+      const { error } = await supabase
+        .from('patient_medical_notes')
+        .delete()
+        .eq('patient_id', patientId);
+      if (error) throw toAppError(error, 'Klinik not silinemedi.');
+      return;
+    }
+    const existing = unwrapMaybe(
+      await supabase
+        .from('patient_medical_notes')
+        .select('patient_id')
+        .eq('patient_id', patientId)
+        .maybeSingle(),
+      'Klinik not yüklenemedi.',
+    );
+    if (existing) {
+      unwrap(
+        await supabase
+          .from('patient_medical_notes')
+          .update({ note: text })
+          .eq('patient_id', patientId)
+          .select('patient_id')
+          .single(),
+        'Klinik not kaydedilemedi.',
+      );
+    } else {
+      unwrap(
+        await supabase
+          .from('patient_medical_notes')
+          .insert({ patient_id: patientId, clinic_id: clinicId, note: text })
+          .select('patient_id')
+          .single(),
+        'Klinik not kaydedilemedi.',
+      );
+    }
+  }
+
+  /** Hekim onayı: kayıt onaylanır, "Anamnezi doğrula" görevi kapanır */
+  async approveMedical(patientId: string) {
+    const { error } = await supabase.rpc('approve_medical', { p_patient: patientId });
+    if (error) throw toAppError(error, 'Onaylanamadı.');
   }
 
   async updateContactPrefs(id: string, prefs: Partial<PatientPrefs>) {

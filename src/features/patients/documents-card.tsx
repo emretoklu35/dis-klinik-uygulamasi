@@ -1,6 +1,6 @@
 /**
  * Hasta sayfası · Belgeler: imzalı kâğıt formların fotoğrafları.
- * Resepsiyon/hekim yükler; anamnezi yalnızca hekim açar; yönetim geçersiz sayabilir.
+ * Resepsiyon/hekim yükler; anamnezi sağlık bilgisi yetkisi olan açar; yönetim geçersiz sayabilir.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -138,7 +138,7 @@ export function DocumentsCard({
                     Geçersiz: {d.voidReason}
                   </Text>
                 ) : d.locked ? (
-                  <Text style={styles.meta}>Sağlık bilgisi içerir · yalnızca hekim açabilir</Text>
+                  <Text style={styles.meta}>Sağlık bilgisi içerir · yetkiniz yok</Text>
                 ) : null}
               </View>
               <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
@@ -419,7 +419,7 @@ function Viewer({
               <View style={styles.lockedBox}>
                 <Ionicons name="lock-closed-outline" size={28} color={Colors.textMuted} />
                 <Text style={styles.empty}>
-                  Bu belge sağlık bilgisi içerir; yalnızca hekim açabilir. Yüklendiği kayıt altında.
+                  Bu belge sağlık bilgisi içerir; açma yetkiniz yok. Yüklendiği kayıt altında.
                 </Text>
               </View>
             ) : (

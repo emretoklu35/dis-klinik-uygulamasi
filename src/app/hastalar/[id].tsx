@@ -69,8 +69,8 @@ function InfoRow({
 }
 
 /**
- * Hekim: alerji, kronik hastalık ve klinik notları görür.
- * Diğer roller: yalnızca "alerji kaydı var" uyarısını görür (ayrıntı veritabanından hiç gelmez).
+ * Klinik ekip (hekim, asistan, resepsiyon, yönetim): alerji ve sağlık durumunu görür.
+ * Diğerleri (muhasebe): yalnızca "alerji kaydı var" uyarısını görür (ayrıntı veritabanından gelmez).
  */
 function HealthBlock({ patient }: { patient: Patient }) {
   const m = patient.medical;
@@ -79,14 +79,14 @@ function HealthBlock({ patient }: { patient: Patient }) {
       <View style={styles.alert}>
         <Ionicons name="warning" size={20} color={Colors.danger} />
         <Text style={[styles.alertText, styles.alertStrong]}>
-          Alerji kaydı var — hekim kontrol etsin.
+          Alerji kaydı var — klinik ekip kontrol etsin.
         </Text>
       </View>
     ) : (
       <View style={[styles.alert, styles.alertNeutral]}>
         <Ionicons name="information-circle-outline" size={20} color={Colors.textSecondary} />
         <Text style={[styles.alertText, { color: Colors.textSecondary }]}>
-          Alerji kaydı yok. Sağlık ayrıntılarını yalnızca hekimler görür.
+          Alerji kaydı yok. Sağlık ayrıntılarını klinik ekip görür.
         </Text>
       </View>
     );
@@ -545,7 +545,7 @@ export default function PatientDetailScreen() {
 
             {can('gorev.oku') ? (
               <PatientTasksCard
-                key={`gorev-${patient.id}`}
+                key={`gorev-${patient.id}-${patient.medical?.status ?? ''}`}
                 patientId={patient.id}
                 patientName={fullName(patient)}
                 style={gridItem}

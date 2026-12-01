@@ -85,12 +85,17 @@ insert into public.patients (id, clinic_id, first_name, last_name, phone, email,
   ('e0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'Test',  'Çocuk',       '0500 000 00 05', null,               '2016-12-01', 'belirtilmedi', 'Veli ile birlikte geliyor.', '2026-01-09 11:30+03'),
   ('e0000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000001', 'Şule',  'Örnekoğlu',   '0500 000 00 06', null,               '1993-03-17', 'kadin',        null,                         '2025-09-14 13:00+03');
 
--- Sağlık ayrıntıları (yalnızca hekim görür). Alerji işareti tetikleyiciyle güncellenir.
-insert into public.patient_medical (patient_id, clinic_id, allergies, conditions, clinical_notes) values
-  ('e0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', '{Penisilin}', '{}', 'Diş hekimi kaygısı var; işlemleri önceden anlatmak iyi geliyor.'),
-  ('e0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', '{}', '{Hipertansiyon,"Kan sulandırıcı kullanıyor"}', null),
-  ('e0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', '{Lateks}', '{}', null),
-  ('e0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', '{}', '{"Diyabet (Tip 2)"}', 'İmplant tedavisi planlanıyor.');
+-- Sağlık ayrıntıları (klinik ekip görür; muhasebe görmez). Alerji işareti tetikleyiciyle güncellenir.
+insert into public.patient_medical (patient_id, clinic_id, allergies, conditions) values
+  ('e0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', '{Penisilin}', '{}'),
+  ('e0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', '{}', '{Hipertansiyon,"Kan sulandırıcı kullanıyor"}'),
+  ('e0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', '{Lateks}', '{}'),
+  ('e0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', '{}', '{"Diyabet (Tip 2)"}');
+
+-- Klinik not (yalnızca hekim)
+insert into public.patient_medical_notes (patient_id, clinic_id, note) values
+  ('e0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'Diş hekimi kaygısı var; işlemleri önceden anlatmak iyi geliyor.'),
+  ('e0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'İmplant tedavisi planlanıyor.');
 
 -- Tedavi geçmişi
 insert into public.treatments (clinic_id, patient_id, doctor_member_id, performed_on, procedure, tooth, status) values

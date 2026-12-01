@@ -22,7 +22,7 @@ select lives_ok($$select add_patient_document('c0000000-0000-4000-8000-000000000
 select ok((select kvkk_signed_at is not null from patients where id = 'e0000000-0000-4000-8000-000000000004'),
   'KVKK formu yüklenince onam imzalı sayılır');
 
--- Resepsiyon anamnez yükler ama dosyasını göremez
+-- Resepsiyon anamnez yükler ve (sağlık bilgisi yetkisiyle) görür
 select lives_ok($$insert into storage.objects (bucket_id, name) values
   ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/anamnez/dd000000-0000-4000-8000-000000000002/1.jpg')$$,
   'Resepsiyon anamnez formunu yükler');
@@ -31,7 +31,7 @@ select lives_ok($$select add_patient_document('c0000000-0000-4000-8000-000000000
   array['c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/anamnez/dd000000-0000-4000-8000-000000000002/1.jpg'])$$,
   'Anamnez kaydı oluşur');
 select is((select count(*)::int from storage.objects where bucket_id = 'belgeler' and name like '%/anamnez/dd000000-0000-4000-8000-000000000002/%'),
-  0, 'Resepsiyon anamnez dosyasını göremez');
+  1, 'Resepsiyon (sağlık bilgisi yetkisiyle) anamnez dosyasını görür');
 select is((select count(*)::int from patient_documents where id = 'dd000000-0000-4000-8000-000000000002'),
   1, 'Resepsiyon anamnezin yüklendiğini görür');
 

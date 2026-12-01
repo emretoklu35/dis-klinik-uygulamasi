@@ -33,8 +33,8 @@ select results_eq('select count(*)::int from patients', array[6],
   'Resepsiyon kendi kliniğinin 6 hastasını görür');
 select is((select has_allergy_alert from patients where id = 'e0000000-0000-4000-8000-000000000001'), true,
   'Resepsiyon alerji işaretini görür');
-select is_empty('select * from patient_medical',
-  'Resepsiyon sağlık ayrıntılarını (alerji adı vb.) göremez');
+select isnt_empty('select * from patient_medical',
+  'Resepsiyon sağlık ayrıntılarını görür (anamnezi o girer)');
 select is_empty('select * from appointment_clinical',
   'Resepsiyon randevunun işlem ayrıntısını göremez');
 select is_empty('select * from treatments',
@@ -60,16 +60,16 @@ select throws_ok(
     values ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002',
             'b0000000-0000-4000-8000-000000000002', current_date, 'Dolgu')$$,
   '42501', null, 'Resepsiyon tedavi kaydı ekleyemez');
-select throws_ok(
+select lives_ok(
   $$insert into patient_medical (patient_id, clinic_id, allergies)
     values ('e0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', '{Aspirin}')$$,
-  '42501', null, 'Resepsiyon sağlık bilgisi giremez');
+  'Resepsiyon sağlık bilgisi girer (hekim onayına düşer)');
 
 -- ============================ YÖNETİCİ =======================================
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000003","role":"authenticated"}';
 
-select is_empty('select * from patient_medical',
-  'Yönetici sağlık ayrıntılarını otomatik göremez');
+select isnt_empty('select * from patient_medical',
+  'Yönetici sağlık ayrıntılarını görür');
 select throws_ok(
   $$insert into member_roles (member_id, clinic_id, role) values
     ('b0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'hekim')$$,
@@ -90,7 +90,7 @@ select results_eq(
 -- ============================ HEKİM ==========================================
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000002","role":"authenticated"}';
 
-select results_eq('select count(*)::int from patient_medical', array[4],
+select results_eq('select count(*)::int from patient_medical', array[5],
   'Hekim sağlık ayrıntılarını görür');
 select isnt_empty('select procedure from appointment_clinical',
   'Hekim randevunun işlem ayrıntısını görür');
@@ -123,8 +123,8 @@ select throws_ok(
 -- ============================ SAHİP + HEKİM ==================================
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
 
-select results_eq('select count(*)::int from patient_medical', array[4],
-  'Sahip+hekim, hekim rolü sayesinde sağlık ayrıntılarını görür');
+select results_eq('select count(*)::int from patient_medical_notes', array[2],
+  'Sahip+hekim, hekim rolü sayesinde klinik notları görür');
 select lives_ok(
   $$insert into member_roles (member_id, clinic_id, role) values
     ('b0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'hekim')$$,
@@ -135,8 +135,8 @@ select lives_ok(
 select lives_ok(
   $$delete from member_roles where member_id = 'b0000000-0000-4000-8000-000000000001' and role = 'hekim'$$,
   'Sahip kendi hekim rolünü bırakabilir');
-select is_empty('select * from patient_medical',
-  'Hekim rolü kalkınca sağlık ayrıntısı hemen görünmez olur');
+select is_empty('select * from patient_medical_notes',
+  'Hekim rolü kalkınca klinik not hemen görünmez olur');
 select isnt_empty('select * from audit_log',
   'Sahiplik yetkisi kalır (denetim kaydını hâlâ görür)');
 select throws_ok(

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,7 +28,7 @@ import { useClinicSession } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import { addDays, todayKey, toClinicLocal } from '@/lib/dates';
 
-type ViewKey = 'tumu' | 'bugun' | 'kontrol' | 'borclu' | 'yeni';
+type ViewKey = 'tumu' | 'bugun' | 'kontrol' | 'borclu' | 'yeni' | 'kvkk';
 
 const NEW_DAYS = 30;
 
@@ -45,7 +45,9 @@ export default function PatientsScreen() {
   const { data: todayAppointments } = useAppointmentsRange(today, today);
   const { data: recall } = useRecallDue();
   const { data: balances } = usePatientBalances(canPay);
-  const [view, setView] = useState<ViewKey>('tumu');
+  const params = useLocalSearchParams<{ gorunum?: string }>();
+  const canKvkk = can('kvkk.takip');
+  const [view, setView] = useState<ViewKey>(params.gorunum === 'kvkk' && canKvkk ? 'kvkk' : 'tumu');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [composing, setComposing] = useState(false);
 
@@ -78,6 +80,15 @@ export default function PatientsScreen() {
       ? [{ key: 'borclu' as const, label: 'Borçlu', test: (p: PatientSummary) => !!balances[p.id] }]
       : []),
     { key: 'yeni', label: `Yeni (${NEW_DAYS} gün)`, test: isNew },
+    ...(canKvkk
+      ? [
+          {
+            key: 'kvkk' as const,
+            label: 'KVKK formu yok',
+            test: (p: PatientSummary) => !!p.kvkkMissing,
+          },
+        ]
+      : []),
   ];
   const activeFilter = filters.find((f) => f.key === view) ?? filters[0];
   const rows = data.filter(activeFilter.test);
@@ -86,6 +97,7 @@ export default function PatientsScreen() {
     today: todayIds.has(p.id),
     recall: recallIds.has(p.id),
     isNew: isNew(p),
+    kvkk: canKvkk && !!p.kvkkMissing,
   });
 
   const toggle = (id: string) =>

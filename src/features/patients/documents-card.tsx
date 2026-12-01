@@ -65,7 +65,10 @@ export function DocumentsCard({
   const { data, loading, error, reload } = usePatientDocuments(patientId);
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<PatientDocument | null>(null);
-  const canUpload = can('belge.yaz');
+  const allowed = KIND_ORDER.filter((k) =>
+    k === 'kvkk' ? can('belge.kvkk') : k === 'anamnez' ? can('belge.anamnez') : can('belge.yaz'),
+  );
+  const canUpload = allowed.length > 0;
   const active = data.filter((d) => !d.voidedAt);
   const hasKvkk = active.some((d) => d.kind === 'kvkk');
 
@@ -85,7 +88,7 @@ export function DocumentsCard({
           </Pressable>
         ) : undefined
       }>
-      {!loading && !hasKvkk ? (
+      {!loading && !hasKvkk && can('kvkk.takip') ? (
         <View style={styles.warn}>
           <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
           <Text style={styles.warnText}>KVKK onam formu yüklenmedi.</Text>
@@ -98,8 +101,9 @@ export function DocumentsCard({
         <ActivityIndicator color={Colors.primary} />
       ) : data.length === 0 ? (
         <Text style={styles.empty}>
-          Henüz belge yok. Hastanın el yazısıyla doldurup imzaladığı formların fotoğrafını çekip
-          yükleyin.
+          {canUpload
+            ? 'Henüz belge yok. Hastanın el yazısıyla doldurup imzaladığı formların fotoğrafını çekip yükleyin.'
+            : 'Bu hastaya henüz belge yüklenmedi. Formlar resepsiyon ya da asistan tarafından yüklenir.'}
         </Text>
       ) : (
         data.map((d, i) => (
@@ -151,7 +155,8 @@ export function DocumentsCard({
         <UploadSheet
           patientId={patientId}
           patientName={patientName}
-          defaultKind={hasKvkk ? 'anamnez' : 'kvkk'}
+          kinds={allowed}
+          defaultKind={!hasKvkk && allowed.includes('kvkk') ? 'kvkk' : allowed[0]}
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
@@ -178,12 +183,14 @@ export function DocumentsCard({
 function UploadSheet({
   patientId,
   patientName,
+  kinds,
   defaultKind,
   onClose,
   onSaved,
 }: {
   patientId: string;
   patientName: string;
+  kinds: DocumentKind[];
   defaultKind: DocumentKind;
   onClose: () => void;
   onSaved: () => void;
@@ -249,7 +256,7 @@ function UploadSheet({
         <View style={{ gap: Spacing.sm }}>
           <Text style={styles.label}>Belge türü</Text>
           <View style={styles.kinds}>
-            {KIND_ORDER.map((k) => {
+            {kinds.map((k) => {
               const on = k === kind;
               return (
                 <Pressable

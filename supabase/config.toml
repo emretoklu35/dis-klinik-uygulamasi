@@ -121,6 +121,13 @@ enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
 file_size_limit = "50MiB"
 
+# Demo belgeleri (SAHTE görseller). Klasör ve erişim kuralları migration'da.
+[storage.buckets.belgeler]
+public = false
+file_size_limit = "10MiB"
+allowed_mime_types = ["image/png", "image/jpeg"]
+objects_path = "./seed/belgeler"
+
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]
 # public = false

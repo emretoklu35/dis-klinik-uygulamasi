@@ -149,6 +149,8 @@ export type PatientSummary = {
   createdAt?: string;
   smsOk?: boolean;
   whatsappOk?: boolean;
+  /** KVKK formu imzalanmamış */
+  kvkkMissing?: boolean;
   /** Son tamamlanan randevunun günü. */
   lastVisit?: string;
   /** Klinik yerel tarih-saat. */

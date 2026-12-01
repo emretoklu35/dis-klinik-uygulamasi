@@ -104,37 +104,56 @@ export function useWorkInbox() {
 }
 
 export type InboxPatient = {
-  appointmentId: string;
+  appointmentId?: string;
   patientId: string;
   name: string;
-  /** Klinik yerel tarih-saat */
-  start: string;
+  /** Klinik yerel tarih-saat (bugün/yarın randevusu varsa) */
+  start?: string;
 };
 
 /**
- * İş kutusunun ayrıntısı: bugün ve yarın gelecek hastalardan KVKK onamı eksik olanlar
- * ve randevusu teyit bekleyenler (work_inbox sayılarıyla aynı kurallar).
+ * İş kutusunun ayrıntısı:
+ *  - kvkk: KVKK formu imzalanmamış tüm aktif hastalar (resepsiyon ve yönetim görür);
+ *    bugün/yarın gelecek olanlar saatleriyle başta.
+ *  - unconfirmed: bugün ve yarın teyit bekleyen randevular.
  */
 export function useInboxPatients() {
   const { clinic, can } = useClinicSession();
-  const enabled = can('randevu.oku') && can('hasta.temel.oku');
+  const canAppts = can('randevu.oku') && can('hasta.temel.oku');
+  const canKvkk = can('kvkk.takip');
   const load = useCallback(async () => {
-    if (!enabled) return { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] };
+    const empty = { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] };
+    if (!canAppts && !canKvkk) return empty;
     const from = fromClinicLocal(`${todayKey()}T00:00`);
     const to = fromClinicLocal(`${addDays(todayKey(), 2)}T00:00`);
-    const { data, error } = await supabase
-      .from('appointments')
-      .select('id, patient_id, starts_at, status, patients(first_name, last_name, kvkk_signed_at)')
-      .eq('clinic_id', clinic.id)
-      .in('status', ['bekliyor', 'onaylandi'])
-      .gte('starts_at', from)
-      .lt('starts_at', to)
-      .order('starts_at');
-    if (error) throw error;
+    const [appts, missing] = await Promise.all([
+      canAppts
+        ? supabase
+            .from('appointments')
+            .select('id, patient_id, starts_at, status, patients(first_name, last_name)')
+            .eq('clinic_id', clinic.id)
+            .in('status', ['bekliyor', 'onaylandi'])
+            .gte('starts_at', from)
+            .lt('starts_at', to)
+            .order('starts_at')
+        : null,
+      canKvkk
+        ? supabase
+            .from('patients')
+            .select('id, first_name, last_name')
+            .eq('clinic_id', clinic.id)
+            .is('archived_at', null)
+            .is('kvkk_signed_at', null)
+            .order('first_name')
+            .limit(200)
+        : null,
+    ]);
+    if (appts?.error) throw appts.error;
+    if (missing?.error) throw missing.error;
     const now = Date.now();
-    const kvkk = new Map<string, InboxPatient>();
+    const soon = new Map<string, InboxPatient>();
     const unconfirmed: InboxPatient[] = [];
-    for (const r of data ?? []) {
+    for (const r of appts?.data ?? []) {
       if (!r.patient_id || !r.patients) continue;
       const item = {
         appointmentId: r.id,
@@ -142,15 +161,51 @@ export function useInboxPatients() {
         name: `${r.patients.first_name} ${r.patients.last_name}`,
         start: toClinicLocal(r.starts_at),
       };
-      // Aynı hasta iki randevuda olsa da bir kez listelenir
-      if (!r.patients.kvkk_signed_at && !kvkk.has(r.patient_id)) kvkk.set(r.patient_id, item);
+      if (!soon.has(r.patient_id)) soon.set(r.patient_id, item);
       if (r.status === 'bekliyor' && Date.parse(r.starts_at) >= now) unconfirmed.push(item);
     }
-    return { kvkk: [...kvkk.values()], unconfirmed };
-  }, [clinic.id, enabled]);
+    const kvkk = (missing?.data ?? [])
+      .map(
+        (p): InboxPatient =>
+          soon.get(p.id) ?? { patientId: p.id, name: `${p.first_name} ${p.last_name}` },
+      )
+      .sort((a, b) =>
+        a.start && b.start
+          ? a.start.localeCompare(b.start)
+          : a.start
+            ? -1
+            : b.start
+              ? 1
+              : a.name.localeCompare(b.name, 'tr'),
+      );
+    return { kvkk, unconfirmed };
+  }, [clinic.id, canAppts, canKvkk]);
   return useFocusLoad(
     load,
     { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] },
     'Hasta listesi yüklenemedi.',
   );
+}
+
+/** Hekim: hekim onayı bekleyen sağlık bilgileri (anamnez), hasta adlarıyla */
+export function usePendingAnamnesis() {
+  const { clinic, can } = useClinicSession();
+  const enabled = can('saglik.onay');
+  const load = useCallback(async (): Promise<InboxPatient[]> => {
+    if (!enabled) return [];
+    const { data, error } = await supabase
+      .from('patient_medical')
+      .select('patient_id, entered_at, patients(first_name, last_name)')
+      .eq('clinic_id', clinic.id)
+      .eq('status', 'onay_bekliyor')
+      .order('entered_at');
+    if (error) throw error;
+    return (data ?? [])
+      .filter((r) => r.patients)
+      .map((r) => ({
+        patientId: r.patient_id,
+        name: `${r.patients!.first_name} ${r.patients!.last_name}`,
+      }));
+  }, [clinic.id, enabled]);
+  return useFocusLoad<InboxPatient[]>(load, [], 'Anamnez listesi yüklenemedi.');
 }

@@ -91,7 +91,7 @@ class SupabasePatientRepository implements PatientRepository {
       supabase
         .from('patients')
         .select(
-          'id, first_name, last_name, phone, has_allergy_alert, birth_date, created_at, sms_ok, whatsapp_ok',
+          'id, first_name, last_name, phone, has_allergy_alert, birth_date, created_at, sms_ok, whatsapp_ok, kvkk_signed_at',
         )
         .eq('clinic_id', clinicId)
         .is('archived_at', null),
@@ -133,6 +133,7 @@ class SupabasePatientRepository implements PatientRepository {
         firstName: p.first_name,
         lastName: p.last_name,
         phone: p.phone,
+        kvkkMissing: !p.kvkk_signed_at,
         hasAllergyAlert: p.has_allergy_alert,
         birthDate: nn(p.birth_date),
         createdAt: p.created_at,
@@ -384,7 +385,6 @@ class SupabasePatientRepository implements PatientRepository {
     if (prefs.smsOk !== undefined) values.sms_ok = prefs.smsOk;
     if (prefs.whatsappOk !== undefined) values.whatsapp_ok = prefs.whatsappOk;
     if (prefs.callOk !== undefined) values.call_ok = prefs.callOk;
-    if ('kvkkSignedAt' in prefs) values.kvkk_signed_at = prefs.kvkkSignedAt ?? null;
     if (prefs.recallMonths !== undefined) values.recall_months = prefs.recallMonths;
     if ('referralSource' in prefs) values.referral_source = prefs.referralSource?.trim() || null;
     unwrap(

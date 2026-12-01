@@ -7,7 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, TextInput, View, type ViewStyle } from 'react-native';
 
-import { Badge, Button, Card, Chip, Divider } from '@/components/ui';
+import { Badge, Card, Chip, Divider } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useClinicSession } from '@/features/session/session-context';
 
@@ -104,14 +104,11 @@ export function PrefsCard({
             <Badge label="İmzalanmadı" tone="warning" />
           )}
         </View>
-        {!prefs.kvkkSignedAt && canEdit ? (
-          <Button
-            label="İmzalandı olarak işaretle"
-            icon="checkmark"
-            variant="secondary"
-            disabled={saving}
-            onPress={() => save({ kvkkSignedAt: new Date().toISOString() })}
-          />
+        {!prefs.kvkkSignedAt && can('kvkk.takip') ? (
+          <Text style={styles.kvkkHint}>
+            Hastaya formu imzalatıp “Belgeler” kartından KVKK formu olarak yükleyin; onam
+            kendiliğinden işaretlenir.
+          </Text>
         ) : null}
       </View>
 
@@ -187,6 +184,7 @@ export function PrefsCard({
 }
 
 const styles = StyleSheet.create({
+  kvkkHint: { fontSize: 13, color: Colors.textSecondary, lineHeight: 18 },
   block: { gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44 },
   rowLabel: { flex: 1, fontSize: 14, color: Colors.text },

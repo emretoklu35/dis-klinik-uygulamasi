@@ -24,6 +24,7 @@ import {
   nextFlow,
   setFlow,
   useInboxPatients,
+  usePendingAnamnesis,
   useWorkInbox,
   type FlowStage,
   type InboxPatient,
@@ -233,6 +234,7 @@ export function WorkInbox() {
   const { member, can } = useClinicSession();
   const { data: tasks } = useTasks();
   const { data: people } = useInboxPatients();
+  const { data: pendingAnamnesis } = usePendingAnamnesis();
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
@@ -241,8 +243,14 @@ export function WorkInbox() {
     if (n && n > 0) items.push({ ...item, title: item.title(n) });
   };
   const today = todayKey();
+  // "Anamnezi doğrula" görevleri ayrı satırda (hasta adlarıyla) gösterilir
   const myTasks = tasks
-    .filter((t) => t.assigneeId === member.id && !t.done)
+    .filter(
+      (t) =>
+        t.assigneeId === member.id &&
+        !t.done &&
+        !(t.source === 'sistem' && t.title === 'Anamnezi doğrula'),
+    )
     .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
   const lateTasks = myTasks.filter((t) => t.dueDate && t.dueDate < today).length;
   add(can('gorev.oku') ? myTasks.length : 0, {
@@ -255,6 +263,19 @@ export function WorkInbox() {
     cta: 'Görevler',
     href: '/gorevler',
   });
+  add(can('saglik.onay') ? pendingAnamnesis.length : 0, {
+    key: 'anamnez',
+    icon: 'medkit-outline',
+    tone: 'warning',
+    title: (n) => `${n} hastanın anamnezi onay bekliyor`,
+    sub: 'Resepsiyon/asistan girdi · formla karşılaştırıp hastanın sayfasından onaylayın',
+    cta: 'İlk hastayı aç',
+    href: {
+      pathname: '/hastalar/[id]',
+      params: { id: pendingAnamnesis[0]?.patientId ?? '' },
+    },
+    people: pendingAnamnesis,
+  });
   add(data.unconfirmed, {
     key: 'teyit',
     icon: 'call-outline',
@@ -265,14 +286,18 @@ export function WorkInbox() {
     href: '/takvim',
     people: people.unconfirmed,
   });
-  add(data.missingKvkk, {
+  const kvkkSoon = people.kvkk.filter((p) => p.start).length;
+  add(can('kvkk.takip') ? data.missingKvkk : 0, {
     key: 'kvkk',
     icon: 'document-text-outline',
     tone: 'danger',
-    title: (n) => `${n} hastanın KVKK onamı eksik`,
-    sub: 'İmzalı formu hastanın sayfasında "Belgeler"den yükleyin',
-    cta: 'Hastalar',
-    href: '/hastalar',
+    title: (n) => `${n} hastanın KVKK formu imzalanmamış`,
+    sub:
+      kvkkSoon > 0
+        ? `${kvkkSoon} tanesi bugün/yarın geliyor · gelince imzalatıp "Belgeler"den yükleyin`
+        : 'İmzalı formu hastanın sayfasında "Belgeler"den yükleyin',
+    cta: 'Listeyi aç',
+    href: { pathname: '/hastalar', params: { gorunum: 'kvkk' } },
     people: people.kvkk,
   });
   add(data.requests, {
@@ -368,20 +393,24 @@ export function WorkInbox() {
               <View style={styles.people}>
                 {it.people.slice(0, 6).map((p) => (
                   <Pressable
-                    key={p.appointmentId}
+                    key={p.appointmentId ?? p.patientId}
                     onPress={() =>
                       router.push({ pathname: '/hastalar/[id]', params: { id: p.patientId } })
                     }
                     accessibilityRole="link"
-                    accessibilityLabel={`${p.name}, ${dayLabel(p.start)} ${p.start.slice(11, 16)}`}
+                    accessibilityLabel={
+                      p.start ? `${p.name}, ${dayLabel(p.start)} ${p.start.slice(11, 16)}` : p.name
+                    }
                     style={({ hovered, pressed }) => [
                       styles.person,
                       (hovered || pressed) && { borderColor: t.fg },
                     ]}>
                     <Text style={styles.personName}>{p.name}</Text>
-                    <Text style={[styles.personTime, tabular]}>
-                      {dayLabel(p.start)} {p.start.slice(11, 16)}
-                    </Text>
+                    {p.start ? (
+                      <Text style={[styles.personTime, tabular]}>
+                        {dayLabel(p.start)} {p.start.slice(11, 16)}
+                      </Text>
+                    ) : null}
                   </Pressable>
                 ))}
                 {it.people.length > 6 ? (

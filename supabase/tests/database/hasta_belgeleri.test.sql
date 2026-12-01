@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(13);
+select plan(16);
 
 set local role authenticated;
 
@@ -46,11 +46,23 @@ set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000002","r
 select is((select count(*)::int from storage.objects where bucket_id = 'belgeler' and name like '%/anamnez/dd000000-0000-4000-8000-000000000002/%'),
   1, 'Hekim anamnez dosyasını görür');
 
+-- Türe göre yetki: hekim hiçbir belge yüklemez; asistan anamnez yükler
+select throws_ok($$insert into storage.objects (bucket_id, name) values
+  ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/kvkk/dd000000-0000-4000-8000-000000000011/1.jpg')$$,
+  '42501', null, 'Hekim KVKK formu yükleyemez');
+select throws_ok($$insert into storage.objects (bucket_id, name) values
+  ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/tedavi_onam/dd000000-0000-4000-8000-000000000012/1.jpg')$$,
+  '42501', null, 'Hekim tedavi onam formu da yüklemez');
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}';
+select lives_ok($$insert into storage.objects (bucket_id, name) values
+  ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/anamnez/dd000000-0000-4000-8000-000000000013/1.jpg')$$,
+  'Asistan anamnez formu yükler');
+
 -- Asistan ve muhasebe
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}';
 select throws_ok($$insert into storage.objects (bucket_id, name) values
-  ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/diger/dd000000-0000-4000-8000-000000000009/1.jpg')$$,
-  '42501', null, 'Asistan belge yükleyemez');
+  ('belgeler', 'c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000004/kvkk/dd000000-0000-4000-8000-000000000009/1.jpg')$$,
+  '42501', null, 'Asistan KVKK formu yükleyemez');
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000007","role":"authenticated"}';
 select is((select count(*)::int from patient_documents), 0, 'Muhasebe hasta belgelerini göremez');
 

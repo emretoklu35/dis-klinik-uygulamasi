@@ -15,7 +15,13 @@ import { PatientAvatar, PatientListItem } from './components';
 import type { PatientSummary } from './types';
 import { ageFrom, formatDate, formatDateTime, fullName } from './utils';
 
-export type RowFlags = { today?: boolean; recall?: boolean; isNew?: boolean };
+export type RowFlags = {
+  /** KVKK formu imzalanmamış (yalnızca kvkk.takip yetkisiyle gösterilir) */
+  kvkk?: boolean;
+  today?: boolean;
+  recall?: boolean;
+  isNew?: boolean;
+};
 
 export function Checkbox({
   checked,
@@ -64,6 +70,7 @@ function Tags({ patient, flags }: { patient: PatientSummary; flags: RowFlags }) 
       {flags.today ? <SoftTag label="Bugün" tone="primary" /> : null}
       {flags.recall ? <SoftTag label="Kontrol zamanı" tone="warning" /> : null}
       {flags.isNew ? <SoftTag label="Yeni" tone="primary" /> : null}
+      {flags.kvkk ? <SoftTag label="KVKK formu yok" tone="warning" /> : null}
     </>
   );
 }
@@ -204,6 +211,7 @@ export function PatientCardRow({
             {flags.today ? <SoftTag label="Bugün" tone="primary" /> : null}
             {flags.recall ? <SoftTag label="Kontrol zamanı" tone="warning" /> : null}
             {flags.isNew ? <SoftTag label="Yeni" tone="primary" /> : null}
+            {flags.kvkk ? <SoftTag label="KVKK formu yok" tone="warning" /> : null}
             {balance ? <SoftTag label={`Borç ${formatTL(balance)}`} tone="warning" /> : null}
           </View>
         ) : null}

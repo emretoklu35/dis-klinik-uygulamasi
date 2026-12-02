@@ -36,7 +36,7 @@ export default function PatientsScreen() {
   const router = useRouter();
   const { can } = useClinicSession();
   const isWide = useIsWideLayout();
-  const canPay = can('odeme.oku');
+  const canPay = can('kasa.oku');
   const canMessage = can('iletisim.yonet');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);

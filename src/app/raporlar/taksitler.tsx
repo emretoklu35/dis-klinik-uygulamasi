@@ -29,7 +29,7 @@ export default function InstallmentsReportScreen() {
   const today = todayKey();
   const load = useCallback(
     () =>
-      can('odeme.oku')
+      can('kasa.oku')
         ? paymentRepository.listDueInstallments(clinic.id, addDays(today, days))
         : Promise.resolve([] as DueInstallment[]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -41,7 +41,7 @@ export default function InstallmentsReportScreen() {
     'Taksitler yüklenemedi.',
   );
 
-  if (!can('odeme.oku')) {
+  if (!can('kasa.oku')) {
     return (
       <Screen inStack>
         <Text style={styles.muted}>Taksitleri görme yetkiniz yok.</Text>

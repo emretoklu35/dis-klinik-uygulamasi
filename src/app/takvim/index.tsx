@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -101,12 +101,19 @@ function IconButton({
   );
 }
 
-export default function CalendarScreen() {
+/** Adresle gelen gün (?gun=YYYY-MM-DD) değişince ekran o günle yeniden kurulur. */
+export default function CalendarRoute() {
+  const { gun } = useLocalSearchParams<{ gun?: string }>();
+  const day = gun && /^\d{4}-\d{2}-\d{2}$/.test(gun) ? gun : undefined;
+  return <CalendarScreen key={day ?? 'bugun'} initial={day} />;
+}
+
+function CalendarScreen({ initial }: { initial?: string }) {
   const router = useRouter();
   const isWide = useIsWideLayout();
   const { clinic, chairs, can } = useClinicSession();
   const canWrite = can('randevu.yaz');
-  const [selected, setSelected] = useState(() => initialDay(clinic));
+  const [selected, setSelected] = useState(() => initial ?? initialDay(clinic));
   // Seçim yapılmadıysa geniş ekranda "Gün", dar ekranda mevcut haftalık görünüm
   const [modeChoice, setModeChoice] = useState<Mode | null>(null);
   const mode: Mode = modeChoice ?? (isWide ? 'gun' : 'hafta');

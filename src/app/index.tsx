@@ -30,7 +30,11 @@ import { startTime, statusLabels, statusTone } from '@/features/appointments/uti
 import { flowStage } from '@/features/flow/flow';
 import { FlowBoard, WorkInbox } from '@/features/flow/home-panels';
 import { MediaHomeCard } from '@/features/radiographs/media-home-card';
-import { useClinicSession, type Permission } from '@/features/session/session-context';
+import {
+  useClinicSession,
+  type ClinicRole,
+  type Permission,
+} from '@/features/session/session-context';
 import { useStockItems } from '@/features/stock/stock';
 import { useTasks } from '@/features/tasks/tasks';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
@@ -82,20 +86,26 @@ function Stat({
   color,
   value,
   label,
+  onPress,
 }: {
   icon: IconName;
   color: string;
   value: number;
   label: string;
+  onPress: () => void;
 }) {
   return (
-    <View style={styles.stat} accessible accessibilityLabel={`${value} ${label}`}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}, ayrıntıyı aç`}
+      style={({ pressed, hovered }) => [styles.stat, (pressed || hovered) && { opacity: 0.7 }]}>
       <Ionicons name={icon} size={24} color={color} />
       <View>
         <Text style={styles.statValue}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -154,86 +164,188 @@ function AppointmentTile({ a }: { a: Appointment }) {
 // ----------------------------------------------------------------------------
 // Hızlı işlemler
 // ----------------------------------------------------------------------------
+type QuickKey =
+  | 'yeniRandevu'
+  | 'yeniHasta'
+  | 'hastalar'
+  | 'takvimim'
+  | 'gorevVer'
+  | 'performans'
+  | 'gunum'
+  | 'aranacaklar'
+  | 'online'
+  | 'kasa'
+  | 'taksitler'
+  | 'raporlar'
+  | 'takip'
+  | 'aktivite'
+  | 'stok'
+  | 'mesai'
+  | 'ayarlar';
+
 type QuickActionDef = {
+  key: QuickKey;
   icon: IconName;
   label: string;
   tint: string;
   soft: string;
-} &
+  href: Href;
   /** Birden fazla yetki verilirse herhangi biri yeterli */
-  (
-    | { href: Href; permission: Permission | Permission[]; soon?: false }
-    /** Henüz modülü olmayan işlem: "Yakında" olarak gösterilir, hiçbir yere gitmez */
-    | { soon: true; href?: undefined; permission?: undefined }
-  );
+  permission: Permission | Permission[];
+};
 
-const QUICK_ACTIONS: QuickActionDef[] = [
-  {
+const P = { tint: Colors.primary, soft: Colors.primarySoft };
+const W = { tint: Colors.warning, soft: Colors.warningSoft };
+
+const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
+  yeniRandevu: {
     icon: 'calendar-outline',
     label: 'Yeni Randevu',
     href: '/takvim/yeni',
     permission: 'randevu.yaz',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
-  {
+  yeniHasta: {
     icon: 'person-add-outline',
     label: 'Yeni Hasta',
     href: '/hastalar/yeni',
     permission: 'hasta.temel.yaz',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
-  {
-    icon: 'list-outline',
-    label: 'Görev Oluştur',
-    href: '/gorevler',
+  hastalar: {
+    icon: 'people-outline',
+    label: 'Hastalar',
+    href: '/hastalar',
+    permission: 'hasta.temel.oku',
+    ...P,
+  },
+  takvimim: {
+    icon: 'today-outline',
+    label: 'Takvim',
+    href: '/takvim',
+    permission: 'randevu.oku',
+    ...P,
+  },
+  gorevVer: {
+    icon: 'paper-plane-outline',
+    label: 'Görev Ver',
+    href: { pathname: '/gorevler', params: { sekme: 'verdiklerim' } },
     permission: 'gorev.yaz',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
-  {
+  performans: {
+    icon: 'podium-outline',
+    label: 'Performansım',
+    href: '/raporlar/hekim',
+    permission: ['rapor.oku', 'rapor.kendi'],
+    ...W,
+  },
+  gunum: {
+    icon: 'sunny-outline',
+    label: 'Günüm',
+    href: { pathname: '/gorevler', params: { sekme: 'gunum' } },
+    permission: 'gorev.oku',
+    ...P,
+  },
+  aranacaklar: {
+    icon: 'call-outline',
+    label: 'Aranacaklar',
+    href: { pathname: '/gorevler', params: { sekme: 'aranacaklar' } },
+    permission: 'randevu.yaz',
+    ...P,
+  },
+  online: {
     icon: 'globe-outline',
     label: 'Online Talepler',
     href: '/takvim',
     permission: 'randevu.oku',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
-  {
+  kasa: {
+    icon: 'wallet-outline',
+    label: 'Kasa · Ödeme Al',
+    href: '/kasa',
+    permission: 'kasa.oku',
+    ...W,
+  },
+  taksitler: {
+    icon: 'card-outline',
+    label: 'Geciken Taksitler',
+    href: '/raporlar/taksitler',
+    permission: 'kasa.oku',
+    ...W,
+  },
+  raporlar: {
     icon: 'bar-chart-outline',
     label: 'Raporlar',
     href: '/raporlar',
-    // Resepsiyon da taksit takibi için Raporlar'a girer
-    permission: ['rapor.oku', 'rapor.kendi', 'odeme.oku'],
-    tint: Colors.warning,
-    soft: Colors.warningSoft,
+    permission: ['rapor.oku', 'rapor.kendi', 'kasa.oku'],
+    ...W,
   },
-  {
+  takip: {
+    icon: 'analytics-outline',
+    label: 'Görev Takibi',
+    href: { pathname: '/gorevler', params: { sekme: 'takip' } },
+    permission: 'denetim.oku',
+    ...P,
+  },
+  aktivite: {
     icon: 'time-outline',
     label: 'Aktivite Akışı',
     href: '/aktivite',
     permission: 'klinik.oku',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
-  {
-    icon: 'cube-outline',
-    label: 'Stok Yönetimi',
-    href: '/stok',
-    permission: 'stok.oku',
-    tint: Colors.warning,
-    soft: Colors.warningSoft,
-  },
-  {
+  stok: { icon: 'cube-outline', label: 'Stok', href: '/stok', permission: 'stok.oku', ...W },
+  mesai: {
     icon: 'stopwatch-outline',
-    label: 'Mesai Takibi',
+    label: 'Mesai',
     href: '/mesai',
     permission: 'mesai.kendi',
-    tint: Colors.primary,
-    soft: Colors.primarySoft,
+    ...P,
   },
+  ayarlar: {
+    icon: 'settings-outline',
+    label: 'Ayarlar',
+    href: '/ayarlar',
+    permission: 'klinik.oku',
+    ...P,
+  },
+};
+
+/**
+ * Her rol yalnızca kendi işine ait kısayolları görür (yetkiler değişmez; yalnızca Ana Sayfa).
+ * Birden fazla rolü olan kişi: önce yönetim, sonra diğer rolleri; en fazla 8 kutu.
+ */
+const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
+  {
+    role: 'sahip',
+    keys: ['takip', 'raporlar', 'kasa', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+  },
+  {
+    role: 'yonetici',
+    keys: ['takip', 'raporlar', 'kasa', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+  },
+  { role: 'hekim', keys: ['takvimim', 'hastalar', 'gorevVer', 'performans', 'stok', 'mesai'] },
+  {
+    role: 'resepsiyonist',
+    keys: ['yeniRandevu', 'yeniHasta', 'aranacaklar', 'online', 'kasa', 'mesai'],
+  },
+  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'mesai'] },
+  { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'mesai'] },
 ];
+
+function quickActionsFor(roles: ClinicRole[], can: (p: Permission) => boolean) {
+  const keys: QuickKey[] = [];
+  for (const r of ROLE_ACTIONS) {
+    if (!roles.includes(r.role)) continue;
+    for (const k of r.keys) if (!keys.includes(k)) keys.push(k);
+  }
+  return keys
+    .map((key): QuickActionDef => ({ key, ...QUICK_CATALOG[key] }))
+    .filter((q) => ([] as Permission[]).concat(q.permission).some((p) => can(p)))
+    .slice(0, 8);
+}
 
 function QuickAction({
   def,
@@ -246,20 +358,15 @@ function QuickAction({
   count?: number;
 }) {
   const router = useRouter();
-  const soon = def.soon === true;
   return (
     // Hücre: tam 1/3 (genişte 1/4) genişlik + iç boşluk → her ekranda hizalı ızgara
     <View style={[styles.actionCell, wide && styles.actionCellWide]}>
       <Pressable
-        onPress={soon ? undefined : () => router.push(def.href!, { withAnchor: true })}
-        disabled={soon}
+        onPress={() => router.push(def.href, { withAnchor: true })}
         accessibilityRole="button"
-        accessibilityState={{ disabled: soon }}
-        accessibilityLabel={
-          soon ? `${def.label}, yakında` : count > 0 ? `${def.label}, ${count} uyarı` : def.label
-        }
+        accessibilityLabel={count > 0 ? `${def.label}, ${count} uyarı` : def.label}
         style={({ pressed }) => [styles.action, softShadow, pressed && { opacity: 0.7 }]}>
-        <View style={[styles.actionIcon, { backgroundColor: def.soft }, soon && { opacity: 0.6 }]}>
+        <View style={[styles.actionIcon, { backgroundColor: def.soft }]}>
           <Ionicons name={def.icon} size={26} color={def.tint} />
           {count > 0 ? (
             <View style={styles.count}>
@@ -267,14 +374,7 @@ function QuickAction({
             </View>
           ) : null}
         </View>
-        <Text style={[styles.actionLabel, soon && { color: Colors.textSecondary }]}>
-          {def.label}
-        </Text>
-        {soon ? (
-          <View style={styles.soon}>
-            <Text style={styles.soonText}>Yakında</Text>
-          </View>
-        ) : null}
+        <Text style={styles.actionLabel}>{def.label}</Text>
       </Pressable>
     </View>
   );
@@ -284,8 +384,9 @@ function QuickAction({
 // Ekran
 // ----------------------------------------------------------------------------
 export default function HomeScreen() {
+  const router = useRouter();
   const isWide = useIsWideLayout();
-  const { clinic, member, doctors, can } = useClinicSession();
+  const { clinic, member, doctors, can, roles } = useClinicSession();
   const today = todayKey();
   const weekStart = startOfWeek(today);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)); // Pzt–Paz
@@ -308,7 +409,14 @@ export default function HomeScreen() {
   const dayList = weekAppointments.filter((a) => a.start.startsWith(selected) && mine(a));
   const active = dayList.filter((a) => a.status !== 'iptal');
   const completed = dayList.filter((a) => a.status === 'tamamlandi').length;
-  const dayTasks = tasks.filter((t) => !t.done && t.dueDate === selected).length;
+  // Size atanmış, o güne ait açık görevler (bugün seçiliyse gecikenler de dahil) — Günüm ile aynı
+  const dayTasks = tasks.filter(
+    (t) =>
+      !t.done &&
+      t.assigneeId === member.id &&
+      !!t.dueDate &&
+      (selected === today ? t.dueDate <= today : t.dueDate === selected),
+  ).length;
   const now = nowLocalDateTime();
   // Bugün: hasta akışında henüz uğurlanmamış herkes; diğer günler: saati gelmemiş randevular
   const remaining = active.filter(
@@ -331,10 +439,8 @@ export default function HomeScreen() {
           : 'Bugün randevu yok.'
       : `${formatDayLong(selected)}: ${active.length} ${whose}.`;
 
-  // Gerçek işlemler yalnızca yetkisi olana; "Yakında" olanlar herkese görünür
-  const actions = QUICK_ACTIONS.filter(
-    (q) => q.soon || ([] as Permission[]).concat(q.permission).some((p) => can(p)),
-  );
+  // Rolüne göre kısayollar (ve yetkisi olanlar)
+  const actions = quickActionsFor(roles, can);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -409,6 +515,7 @@ export default function HomeScreen() {
                 color={Colors.primary}
                 value={active.length}
                 label="Randevular"
+                onPress={() => router.push({ pathname: '/takvim', params: { gun: selected } })}
               />
               <View style={styles.statDivider} />
               <Stat
@@ -416,6 +523,7 @@ export default function HomeScreen() {
                 color={Colors.success}
                 value={completed}
                 label="Tamamlanan"
+                onPress={() => router.push({ pathname: '/takvim', params: { gun: selected } })}
               />
               <View style={styles.statDivider} />
               <Stat
@@ -423,6 +531,7 @@ export default function HomeScreen() {
                 color={Colors.warning}
                 value={dayTasks}
                 label="Görevler"
+                onPress={() => router.push({ pathname: '/gorevler', params: { sekme: 'gunum' } })}
               />
             </View>
           </View>
@@ -474,10 +583,10 @@ export default function HomeScreen() {
           <View style={styles.actions}>
             {actions.map((q) => (
               <QuickAction
-                key={q.label}
+                key={q.key}
                 def={q}
                 wide={isWide}
-                count={q.href === '/stok' ? stockAlerts : 0}
+                count={q.key === 'stok' ? stockAlerts : 0}
               />
             ))}
           </View>
@@ -700,13 +809,6 @@ const styles = StyleSheet.create({
     color: Colors.text,
     textAlign: 'center',
   },
-  soon: {
-    paddingVertical: 2,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: 6,
-    backgroundColor: '#EEF1F0',
-  },
-  soonText: { fontSize: 10, fontFamily: Fonts.bodySemi, color: Colors.textSecondary },
   count: {
     position: 'absolute',
     top: -6,

@@ -63,7 +63,7 @@ export const NavItems: NavItem[] = [
     activeIcon: 'wallet',
     group: 'Finans',
     mobile: false,
-    anyOf: ['odeme.oku'],
+    anyOf: ['kasa.oku'],
   },
   {
     name: 'raporlar',
@@ -72,7 +72,7 @@ export const NavItems: NavItem[] = [
     activeIcon: 'bar-chart',
     group: 'Finans',
     mobile: false,
-    anyOf: ['rapor.oku', 'rapor.kendi', 'odeme.oku'],
+    anyOf: ['rapor.oku', 'rapor.kendi', 'kasa.oku'],
   },
   {
     name: 'gorevler',

@@ -25,7 +25,7 @@ const ACTIONS: Action[] = [
     href: '/hastalar/yeni',
     perm: 'hasta.temel.yaz',
   },
-  { label: 'Kasa ve gün sonu', icon: 'wallet-outline', href: '/kasa', perm: 'odeme.oku' },
+  { label: 'Kasa ve gün sonu', icon: 'wallet-outline', href: '/kasa', perm: 'kasa.oku' },
   {
     label: 'Kontrol çağrısı gönder',
     icon: 'chatbubbles-outline',

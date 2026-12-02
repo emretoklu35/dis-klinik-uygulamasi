@@ -155,6 +155,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"birthday_wishes": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"from_member": string,"member_id": string,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"from_member": string,"member_id": string,"year": number
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"from_member"?: string,"member_id"?: string,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "birthday_wishes_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "birthday_wishes_clinic_id_from_member_fkey"
+      columns: ["clinic_id","from_member"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "birthday_wishes_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"call_logs": {
                   Row: {
                     "callback_on": string | null,"clinic_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"outcome": string,"patient_id": string,"reason": string,"ref_id": string | null
@@ -583,6 +615,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "radiographs"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"member_profiles": {
+                  Row: {
+                    "birthday_day": number | null,"birthday_month": number | null,"birthday_shared": boolean,"clinic_id": string,"emergency_contact": string | null,"member_id": string,"mobile_phone": string | null,"mobile_shared": boolean,"started_on": string | null,"title": string | null,"updated_at": string,"work_phone": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id": string,"emergency_contact"?: string | null,"member_id": string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
+                  }
+                  Update: {
+                    "birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id"?: string,"emergency_contact"?: string | null,"member_id"?: string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_profiles_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "member_profiles_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
     }
                   ]
                 },"member_roles": {
@@ -1702,6 +1760,12 @@ isOneToOne: false
 "save_doctor_plan":
 { Args: { "p_break_end": string,"p_break_start": string,"p_clinic": string,"p_default_chair": string,"p_hours": Json,"p_member": string }; Returns: undefined
                            },
+"save_member_profile":
+{ Args: { "p_clinic": string,"p_emergency": string,"p_member": string,"p_mobile": string,"p_started_on": string,"p_title": string,"p_work_phone": string }; Returns: undefined
+                           },
+"save_my_profile":
+{ Args: { "p_bday_day": number,"p_bday_month": number,"p_bday_shared": boolean,"p_clinic": string,"p_emergency": string,"p_mobile": string,"p_mobile_shared": boolean,"p_work_phone": string }; Returns: undefined
+                           },
 "set_active_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
                            },
@@ -1737,6 +1801,11 @@ isOneToOne: false
               "display_name": string,"is_me": boolean,"level": number,"member_id": string,"roles": (string)[]
             }[]
                            },
+"team_directory":
+{ Args: { "p_clinic": string }; Returns: {
+              "birthday_day": number,"birthday_month": number,"display_name": string,"is_me": boolean,"member_id": string,"mobile_phone": string,"roles": (string)[],"status": Database["public"]['Enums']["member_status"],"title": string,"work_phone": string
+            }[]
+                           },
 "treatment_summaries":
 { Args: { "p_patient": string }; Returns: {
               "amount": number,"doctor_name": string,"id": string,"kind": Database["public"]['Enums']["treatment_kind"],"list_amount": number,"performed_on": string,"plan_id": string,"procedure": string,"status": Database["public"]['Enums']["treatment_status"],"tooth": string
@@ -1750,6 +1819,9 @@ isOneToOne: false
                            },
 "void_patient_document":
 { Args: { "p_document": string,"p_reason": string }; Returns: undefined
+                           },
+"wish_birthday":
+{ Args: { "p_clinic": string,"p_member": string }; Returns: undefined
                            },
 "work_inbox":
 { Args: { "p_clinic": string }; Returns: {

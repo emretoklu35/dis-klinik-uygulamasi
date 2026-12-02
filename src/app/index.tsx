@@ -37,6 +37,7 @@ import {
 } from '@/features/session/session-context';
 import { useStockItems } from '@/features/stock/stock';
 import { useTasks } from '@/features/tasks/tasks';
+import { BirthdayStrip } from '@/features/team/birthday-strip';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import {
   addDays,
@@ -459,6 +460,9 @@ export default function HomeScreen() {
         contentContainerStyle={[styles.scroll, isWide && styles.scrollWide]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.inner}>
+          {/* Doğum günü şeridi (yalnızca paylaşan kişi için, o gün) */}
+          <BirthdayStrip />
+
           {/* 1–3. Karşılama kartı: profil, hafta şeridi, özet */}
           <View style={[styles.hero, softShadow]}>
             <View style={styles.heroTop}>

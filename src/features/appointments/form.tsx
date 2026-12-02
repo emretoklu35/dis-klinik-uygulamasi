@@ -1,6 +1,7 @@
 /**
  * Randevu formu (yeni ve düzenleme). Tam ekran çalışır: içerik kayar, altta İptal/Kaydet
- * sabit kalır. Seçimler (hasta, hekim, koltuk, tarih, saat, tür) alttan açılan pencereyle yapılır.
+ * sabit kalır. Randevu hekime göre verilir: gün ve saat hekimin mesaisinden seçilir, koltuk
+ * kendiliğinden atanır (önce hekimin koltuğu). Hasta, hekim ve tür alttan açılan pencereyle seçilir.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -24,10 +25,16 @@ import {
   formatDateInput,
   formatDayLong,
   formatDayShort,
+  fromDateKey,
+  isoWeekday,
   localDateTime,
   parseDateInput,
+  timeToMinutes,
   todayKey,
+  weekDayShort,
 } from '@/lib/dates';
+
+import { checkSlot, doctorDay, doctorDayLabel, insideShift } from './availability';
 
 import {
   durationOptions,
@@ -42,7 +49,6 @@ import {
   VISIT_TYPE_ORDER,
 } from './clinic';
 import { useAppointmentsRange } from './hooks';
-import { conflictMessage, findConflicts, scheduleError } from './rules';
 import type { AppointmentInput, VisitType } from './types';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -56,6 +62,7 @@ export type AppointmentFormValues = {
   durationMin: number;
   visitType: VisitType;
   doctorMemberId: string;
+  /** Elle seçilen koltuk ('' = otomatik: önce hekimin koltuğu, yoksa boş olan ilk koltuk) */
   chairId: string;
   deskNote: string;
   /** Yalnızca hekim */
@@ -78,7 +85,7 @@ export function emptyAppointmentForm(
     durationMin: 30,
     visitType: 'muayene',
     doctorMemberId: (me ?? ctx.doctors[0])?.id ?? '',
-    chairId: ctx.chairs[0]?.id ?? '',
+    chairId: '',
     deskNote: '',
     procedure: '',
     clinicalNote: '',
@@ -87,10 +94,21 @@ export function emptyAppointmentForm(
 }
 
 type Errors = Partial<Record<'patient' | 'date' | 'time' | 'doctor' | 'form', string>>;
-type Sheet = 'patient' | 'doctor' | 'chair' | 'date' | 'time' | 'type' | null;
+type Sheet = 'patient' | 'doctor' | 'chair' | 'date' | 'type' | null;
 
 const MIN_DURATION = 15;
 const MAX_DURATION = 240;
+/** Tarih şeridindeki gün sayısı */
+const STRIP_DAYS = 6;
+
+/** Uygunluk gerekçesinin saat düğmesi altındaki kısa hali */
+function shortReason(reason: string) {
+  if (reason === 'Bu saatte boş koltuk yok.') return 'Koltuk yok';
+  if (reason.includes('meşgul')) return 'Dolu';
+  if (reason.includes('Geçmiş')) return 'Geçti';
+  if (reason.includes('sığmıyor') || reason.includes('Öğle')) return 'Sığmıyor';
+  return 'Uygun değil';
+}
 
 /** "0500 000 00 01" → "0500 *** ** 01" (ekranda tam numara gösterilmez) */
 function maskPhone(phone: string) {
@@ -107,14 +125,6 @@ function initialsOf(name: string) {
     .slice(0, 2)
     .map((w) => w[0].toLocaleUpperCase('tr-TR'))
     .join('');
-}
-
-function shortDate(key: string) {
-  return new Date(`${key}T12:00:00`).toLocaleDateString('tr-TR', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
 }
 
 // ----------------------------------------------------------------------------
@@ -291,7 +301,7 @@ export function AppointmentForm({
   onCancel: () => void;
   lockPatient?: boolean;
 }) {
-  const { clinic, doctors, chairs, can } = useClinicSession();
+  const { clinic, doctors, chairs, doctorPlans, can } = useClinicSession();
   const insets = useSafeAreaInsets();
   const isWide = useIsWideLayout();
   const isClinician = can('tedavi.yaz');
@@ -303,8 +313,20 @@ export function AppointmentForm({
   const [sheet, setSheet] = useState<Sheet>(null);
   const [openBasics, setOpenBasics] = useState(true);
   const [openClinical, setOpenClinical] = useState(!!(initial.procedure || initial.clinicalNote));
-  const { data: dayAppointments } = useAppointmentsRange(v.date, v.date);
   const slots = useMemo(() => timeSlots(clinic), [clinic]);
+  const stripDays = useMemo(() => nextWorkingDays(STRIP_DAYS, clinic), [clinic]);
+  // Şeritteki günlerin boş saat sayısı için şerit aralığı (+ seçili gün) birlikte yüklenir.
+  const stripStart = stripDays[0] ?? v.date;
+  const stripEnd = stripDays[stripDays.length - 1] ?? v.date;
+  const { data: appointments } = useAppointmentsRange(
+    v.date < stripStart ? v.date : stripStart,
+    v.date > stripEnd ? v.date : stripEnd,
+  );
+  const today = todayKey();
+
+  const plan = doctorPlans[v.doctorMemberId];
+  const doctor = doctors.find((d) => d.id === v.doctorMemberId);
+  const chairName = (id: string | null | undefined) => chairs.find((c) => c.id === id)?.name;
 
   const set = <K extends keyof AppointmentFormValues>(key: K, value: AppointmentFormValues[K]) => {
     setV((prev) => ({ ...prev, [key]: value }));
@@ -315,54 +337,65 @@ export function AppointmentForm({
     set('durationMin', clamped);
     setDurationText(String(clamped));
   };
+  // Hekim ya da gün değişince saat ve elle seçilen koltuk sıfırlanır.
+  const pickDoctor = (id: string) => {
+    setV((prev) => ({ ...prev, doctorMemberId: id, time: null, chairId: '' }));
+    setErrors((e) => ({ ...e, doctor: undefined, time: undefined, form: undefined }));
+  };
+  const pickDate = (key: string) => {
+    setV((prev) => ({ ...prev, date: key, time: null, chairId: '' }));
+    setDateText(formatDateInput(key));
+    setErrors((e) => ({ ...e, date: undefined, time: undefined, form: undefined }));
+  };
 
-  // Her saat için: seçili hekim/koltuk/süreyle uygun mu?
-  const slotProblems = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of slots) {
-      const start = localDateTime(v.date, t);
-      const schedule = scheduleError({ start, durationMin: v.durationMin }, clinic, {
-        allowPast: start === originalStart,
-      });
-      if (schedule) {
-        map.set(t, schedule);
-        continue;
-      }
-      const conflicts = findConflicts(
-        { start, durationMin: v.durationMin, doctorMemberId: v.doctorMemberId, chairId: v.chairId },
-        dayAppointments,
-        editingId,
-      );
-      if (conflicts.length > 0) map.set(t, conflictMessage(conflicts[0]));
-    }
-    return map;
-  }, [
-    slots,
-    v.date,
-    v.durationMin,
-    v.doctorMemberId,
-    v.chairId,
-    dayAppointments,
-    editingId,
-    originalStart,
-    clinic,
-  ]);
+  const check = (dayKey: string, time: string, doctorId = v.doctorMemberId) =>
+    checkSlot({
+      dayKey,
+      startMin: timeToMinutes(time),
+      durationMin: v.durationMin,
+      doctorId,
+      clinic,
+      plan: doctorPlans[doctorId],
+      chairs,
+      dayAppointments: appointments,
+      ignoreId: editingId,
+      preferredChairId: v.chairId || null,
+      allowPast: localDateTime(dayKey, time) === originalStart,
+    });
 
-  const selectedProblem = v.time ? slotProblems.get(v.time) : undefined;
-  const freeCount = slots.length - slotProblems.size;
-  const doctor = doctors.find((d) => d.id === v.doctorMemberId);
-  const chair = chairs.find((c) => c.id === v.chairId);
+  // Şerit: her gün için hekimin durumu ve boş saat sayısı
+  const stripInfo = stripDays.map((d) => {
+    const day = doctorDay(d, clinic, plan);
+    const free = day.working
+      ? slots.filter((t) => insideShift(day, timeToMinutes(t)) && check(d, t).ok).length
+      : 0;
+    return { key: d, working: day.working, free };
+  });
+
+  // Seçili gün: yalnızca hekimin mesaisindeki saatler gösterilir
+  const day = doctorDay(v.date, clinic, plan);
+  const visibleSlots = slots
+    .filter((t) => insideShift(day, timeToMinutes(t)))
+    .map((t) => ({ time: t, result: check(v.date, t) }));
+  const freeCount = visibleSlots.filter((s) => s.result.ok).length;
+  const selected = v.time ? check(v.date, v.time) : null;
+  const selectedProblem = selected && !selected.ok ? selected.reason : undefined;
+  const firstWorkingDay =
+    stripDays.find((d) => d > v.date && doctorDay(d, clinic, plan).working) ??
+    stripDays.find((d) => d !== v.date && doctorDay(d, clinic, plan).working);
+  const dayName = (key: string) => (key === today ? 'Bugün' : formatDayShort(key));
 
   const submit = async () => {
     const e: Errors = {};
     if (!v.patient && !v.noPatient)
       e.patient = 'Hasta seçin ya da “Hasta seçmeden devam et”e basın.';
-    if (!isWorkingDay(v.date, clinic)) e.date = 'Klinik bu gün kapalı.';
     if (!v.doctorMemberId) e.doctor = 'Hekim seçin.';
+    else if (!day.working)
+      e.date = day.reason === 'klinik' ? 'Klinik bu gün kapalı.' : 'Hekim bu gün çalışmıyor.';
     if (!v.time) e.time = 'Saat seçin.';
-    else if (selectedProblem) e.time = selectedProblem;
+    else if (selectedProblem && !e.date) e.time = selectedProblem;
     setErrors(e);
-    if (Object.keys(e).length > 0 || !v.time) {
+    if (Object.keys(e).length > 0 || !v.time || !selected?.ok) {
       setOpenBasics(true);
       return;
     }
@@ -375,7 +408,7 @@ export function AppointmentForm({
         durationMin: v.durationMin,
         visitType: v.visitType,
         doctorMemberId: v.doctorMemberId,
-        chairId: v.chairId,
+        chairId: selected.chairId,
         deskNote: v.deskNote.trim() || undefined,
         clinical: isClinician
           ? {
@@ -400,6 +433,24 @@ export function AppointmentForm({
         </Card>
       </View>
     );
+  }
+
+  // Atanan koltuk satırı
+  const defaultChairName = chairName(plan?.defaultChairId);
+  let chairRow: { title: string; sub: string } | null = null;
+  if (selected?.ok) {
+    const manual = !!v.chairId && v.chairId === selected.chairId;
+    chairRow = {
+      title: `${chairName(selected.chairId) ?? 'Koltuk'} · ${manual ? 'elle seçildi' : 'otomatik'}`,
+      sub:
+        selected.chairId === plan?.defaultChairId
+          ? 'Hekimin her zamanki koltuğu.'
+          : manual
+            ? 'Siz seçtiniz.'
+            : defaultChairName
+              ? `${defaultChairName} o saatte dolu olduğu için boş olan verildi.`
+              : 'Boş olan ilk koltuk verildi.',
+    };
   }
 
   return (
@@ -490,7 +541,7 @@ export function AppointmentForm({
               {errors.patient ? <Text style={styles.error}>{errors.patient}</Text> : null}
             </View>
 
-            {/* -------------------------- Hekim / Koltuk -------------------------- */}
+            {/* -------------------------- Hekim -------------------------- */}
             <View style={styles.field}>
               <FieldLabel icon="medkit-outline" label="Doktor" required />
               <SelectBox
@@ -501,58 +552,14 @@ export function AppointmentForm({
                 <Text style={[styles.boxTitle, { flex: 1 }]}>{doctor?.name ?? 'Hekim seçin'}</Text>
                 <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
               </SelectBox>
-              {errors.doctor ? <Text style={styles.error}>{errors.doctor}</Text> : null}
-            </View>
-
-            {chairs.length > 1 ? (
-              <View style={styles.field}>
-                <FieldLabel icon="easel-outline" label="Koltuk" />
-                <SelectBox
-                  onPress={() => setSheet('chair')}
-                  accessibilityLabel={`Koltuk: ${chair?.name ?? 'seçilmedi'}`}>
-                  <Text style={[styles.boxTitle, { flex: 1 }]}>
-                    {chair?.name ?? 'Koltuk seçin'}
-                  </Text>
-                  <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
-                </SelectBox>
-              </View>
-            ) : null}
-
-            {/* -------------------------- Tarih & Saat -------------------------- */}
-            <View style={styles.field}>
-              <FieldLabel icon="calendar-number-outline" label="Tarih & Saat" required />
-              <View style={styles.twoCols}>
-                <SelectBox
-                  onPress={() => setSheet('date')}
-                  accessibilityLabel={`Tarih: ${formatDayLong(v.date)}`}
-                  error={!!errors.date}
-                  style={styles.halfBox}>
-                  <Ionicons name="calendar-outline" size={22} color={Colors.primary} />
-                  <Text style={styles.boxValue} numberOfLines={1}>
-                    {shortDate(v.date)}
-                  </Text>
-                </SelectBox>
-                <SelectBox
-                  onPress={() => setSheet('time')}
-                  accessibilityLabel={`Saat: ${v.time ?? 'seçilmedi'}`}
-                  error={!!errors.time || !!selectedProblem}
-                  style={styles.halfBox}>
-                  <Ionicons name="time-outline" size={22} color={Colors.primary} />
-                  <Text
-                    style={[styles.boxValue, !v.time && { color: Colors.textMuted }]}
-                    numberOfLines={1}>
-                    {v.time ?? 'Saat seçin'}
-                  </Text>
-                </SelectBox>
-              </View>
-              {errors.date ? <Text style={styles.error}>{errors.date}</Text> : null}
-              {errors.time || selectedProblem ? (
-                <Text style={styles.error}>{errors.time ?? selectedProblem}</Text>
-              ) : (
+              {errors.doctor ? (
+                <Text style={styles.error}>{errors.doctor}</Text>
+              ) : doctor ? (
                 <Text style={styles.hint}>
-                  {formatDayLong(v.date)} · {freeCount} uygun saat
+                  {dayName(v.date)}: {doctorDayLabel(day)}
+                  {defaultChairName && chairs.length > 1 ? ` · ${defaultChairName}` : ''}
                 </Text>
-              )}
+              ) : null}
             </View>
 
             {/* -------------------------- Süre -------------------------- */}
@@ -603,6 +610,151 @@ export function AppointmentForm({
                 })}
               </View>
             </View>
+
+            {/* -------------------------- Tarih -------------------------- */}
+            <View style={styles.field}>
+              <FieldLabel icon="calendar-number-outline" label="Tarih" required />
+              <View style={styles.days}>
+                {stripInfo.map((d) => {
+                  const on = v.date === d.key;
+                  const sub = !d.working ? 'Çalışmıyor' : d.free > 0 ? `${d.free} boş` : 'Dolu';
+                  return (
+                    <Pressable
+                      key={d.key}
+                      onPress={() => pickDate(d.key)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${formatDayLong(d.key)}, ${sub}`}
+                      accessibilityState={{ selected: on }}
+                      style={({ pressed }) => [
+                        styles.dayCard,
+                        !d.working && styles.dayCardOff,
+                        on && styles.dayCardOn,
+                        pressed && { opacity: 0.7 },
+                      ]}>
+                      <Text style={[styles.dayWeek, on && { color: '#FFFFFF' }]}>
+                        {d.key === today ? 'Bugün' : weekDayShort[isoWeekday(d.key) - 1]}
+                      </Text>
+                      <Text style={[styles.dayNum, on && { color: '#FFFFFF' }]}>
+                        {fromDateKey(d.key).getDate()}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.daySub,
+                          d.working && d.free > 0 && { color: Colors.primary },
+                          on && { color: '#FFFFFF' },
+                        ]}
+                        numberOfLines={1}>
+                        {sub}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.dateFoot}>
+                <Text style={[styles.hint, { flex: 1 }]} numberOfLines={1}>
+                  {stripDays.includes(v.date) ? '' : `Seçili gün: ${formatDayLong(v.date)}`}
+                </Text>
+                <Pressable onPress={() => setSheet('date')} accessibilityRole="button" hitSlop={8}>
+                  <Text style={styles.link}>Başka gün…</Text>
+                </Pressable>
+              </View>
+              {errors.date ? <Text style={styles.error}>{errors.date}</Text> : null}
+            </View>
+
+            {/* -------------------------- Saat -------------------------- */}
+            <View style={styles.field}>
+              <FieldLabel icon="time-outline" label="Saat" required />
+              {day.working ? (
+                <>
+                  <Text style={styles.hint}>
+                    {formatDayLong(v.date)} · {doctor?.name ?? ''} {doctorDayLabel(day)} ·{' '}
+                    {freeCount} boş saat · {v.durationMin} dk
+                  </Text>
+                  <View style={styles.slots}>
+                    {visibleSlots.map(({ time: t, result }) => {
+                      const on = v.time === t;
+                      const off = !result.ok && !on;
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => {
+                            if (!result.ok) return;
+                            set('time', t);
+                          }}
+                          disabled={off}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Saat ${t}`}
+                          accessibilityState={{ selected: on, disabled: !result.ok }}
+                          accessibilityHint={result.ok ? undefined : result.reason}
+                          style={[styles.slot, on && styles.slotOn, off && styles.slotOff]}>
+                          <Text
+                            style={[
+                              styles.slotText,
+                              on && { color: '#FFFFFF' },
+                              off && styles.slotTextOff,
+                            ]}>
+                            {t}
+                          </Text>
+                          {!result.ok ? (
+                            <Text
+                              style={[styles.slotReason, on && { color: '#FFFFFF' }]}
+                              numberOfLines={1}>
+                              {shortReason(result.reason)}
+                            </Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <View style={styles.offBox}>
+                  <Text style={styles.offTitle}>
+                    {day.reason === 'klinik'
+                      ? 'Klinik bu gün kapalı.'
+                      : `${doctor?.name ?? 'Hekim'} bu gün çalışmıyor.`}
+                  </Text>
+                  {firstWorkingDay ? (
+                    <Pressable
+                      onPress={() => pickDate(firstWorkingDay)}
+                      accessibilityRole="button"
+                      hitSlop={8}>
+                      <Text style={styles.link}>
+                        İlk çalıştığı gün: {formatDayLong(firstWorkingDay)}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
+              {errors.time || selectedProblem ? (
+                <Text style={styles.error}>{errors.time ?? selectedProblem}</Text>
+              ) : null}
+            </View>
+
+            {/* -------------------------- Koltuk (otomatik) -------------------------- */}
+            {chairs.length > 1 ? (
+              chairRow && selected?.ok ? (
+                <View style={styles.chairRow}>
+                  <Ionicons name="easel-outline" size={22} color={Colors.primary} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.boxTitle}>{chairRow.title}</Text>
+                    <Text style={styles.boxSub}>{chairRow.sub}</Text>
+                  </View>
+                  {selected.freeChairIds.length > 1 ? (
+                    <Pressable
+                      onPress={() => setSheet('chair')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Koltuğu değiştir"
+                      hitSlop={8}
+                      style={styles.changeBtn}>
+                      <Text style={styles.link}>Değiştir</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : (
+                <Text style={styles.hint}>Koltuk, saat seçilince kendiliğinden atanır.</Text>
+              )
+            ) : null}
 
             {/* -------------------------- Tür -------------------------- */}
             <View style={styles.field}>
@@ -737,10 +889,11 @@ export function AppointmentForm({
             <SheetOption
               key={d.id}
               label={d.name}
+              sublabel={`${dayName(v.date)}: ${doctorDayLabel(doctorDay(v.date, clinic, doctorPlans[d.id]))}`}
               left={<Initials name={d.name} size={40} />}
               selected={v.doctorMemberId === d.id}
               onPress={() => {
-                set('doctorMemberId', d.id);
+                if (d.id !== v.doctorMemberId) pickDoctor(d.id);
                 setSheet(null);
               }}
             />
@@ -748,19 +901,23 @@ export function AppointmentForm({
         </BottomSheet>
       ) : null}
 
-      {sheet === 'chair' ? (
-        <BottomSheet title="Koltuk" onClose={() => setSheet(null)}>
-          {chairs.map((c) => (
-            <SheetOption
-              key={c.id}
-              label={c.name}
-              selected={v.chairId === c.id}
-              onPress={() => {
-                set('chairId', c.id);
-                setSheet(null);
-              }}
-            />
-          ))}
+      {sheet === 'chair' && selected?.ok ? (
+        <BottomSheet title={`Koltuk · ${v.time}`} onClose={() => setSheet(null)}>
+          <Text style={styles.hint}>Yalnızca bu saatte boş olan koltuklar listelenir.</Text>
+          {chairs
+            .filter((c) => selected.freeChairIds.includes(c.id))
+            .map((c) => (
+              <SheetOption
+                key={c.id}
+                label={c.name}
+                sublabel={c.id === plan?.defaultChairId ? 'Hekimin her zamanki koltuğu' : undefined}
+                selected={selected.chairId === c.id}
+                onPress={() => {
+                  set('chairId', c.id);
+                  setSheet(null);
+                }}
+              />
+            ))}
         </BottomSheet>
       ) : null}
 
@@ -788,11 +945,10 @@ export function AppointmentForm({
             {nextWorkingDays(12, clinic).map((d) => (
               <Chip
                 key={d}
-                label={d === todayKey() ? 'Bugün' : formatDayShort(d)}
+                label={d === today ? 'Bugün' : formatDayShort(d)}
                 selected={v.date === d}
                 onPress={() => {
-                  set('date', d);
-                  setDateText(formatDateInput(d));
+                  pickDate(d);
                   setSheet(null);
                 }}
               />
@@ -804,7 +960,10 @@ export function AppointmentForm({
             onChangeText={(t) => {
               setDateText(t);
               const key = parseDateInput(t);
-              if (key) set('date', key);
+              if (key && key !== v.date) {
+                setV((prev) => ({ ...prev, date: key, time: null, chairId: '' }));
+                setErrors((e) => ({ ...e, date: undefined, time: undefined, form: undefined }));
+              }
             }}
             placeholder="GG.AA.YYYY"
             placeholderTextColor={Colors.textMuted}
@@ -818,44 +977,6 @@ export function AppointmentForm({
               ? `${formatDayLong(v.date)}${isWorkingDay(v.date, clinic) ? '' : ' · klinik kapalı'}`
               : 'GG.AA.YYYY biçiminde yazın.'}
           </Text>
-        </BottomSheet>
-      ) : null}
-
-      {sheet === 'time' ? (
-        <BottomSheet title={`Saat · ${formatDayLong(v.date)}`} onClose={() => setSheet(null)}>
-          <Text style={styles.hint}>
-            {freeCount} uygun saat · {doctor?.name ?? ''} · {v.durationMin} dk. Soluk saatler dolu
-            ya da uygun değil.
-          </Text>
-          <View style={styles.slots}>
-            {slots.map((t) => {
-              const problem = slotProblems.get(t);
-              const on = v.time === t;
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => {
-                    if (problem) return;
-                    set('time', t);
-                    setSheet(null);
-                  }}
-                  disabled={!!problem && !on}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on, disabled: !!problem }}
-                  accessibilityHint={problem}
-                  style={[styles.slot, on && styles.slotOn, !!problem && !on && styles.slotOff]}>
-                  <Text
-                    style={[
-                      styles.slotText,
-                      on && { color: '#FFFFFF' },
-                      !!problem && !on && styles.slotTextOff,
-                    ]}>
-                    {t}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
         </BottomSheet>
       ) : null}
     </View>
@@ -916,7 +1037,6 @@ const styles = StyleSheet.create({
   },
   boxTitle: { fontSize: 16, fontFamily: Fonts.bodySemi, color: Colors.text },
   boxSub: { fontSize: 14, color: Colors.textSecondary },
-  boxValue: { fontSize: 16, fontFamily: Fonts.bodySemi, color: Colors.text },
   smallBtn: {
     width: 44,
     height: 44,
@@ -961,8 +1081,50 @@ const styles = StyleSheet.create({
   orLine: { flex: 1, height: 1, backgroundColor: '#D3DDD9' },
   orText: { fontSize: 14, color: Colors.textMuted },
 
-  twoCols: { flexDirection: 'row', gap: Spacing.md },
-  halfBox: { flex: 1, minWidth: 0, paddingHorizontal: Spacing.md, gap: Spacing.sm },
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  dayCard: {
+    flexGrow: 1,
+    flexBasis: 92,
+    minWidth: 92,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    gap: 2,
+  },
+  dayCardOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  dayCardOff: { backgroundColor: '#EEF1F0', borderColor: '#ECEEF1' },
+  dayWeek: { fontSize: 13, fontFamily: Fonts.bodyMedium, color: Colors.textSecondary },
+  dayNum: { fontSize: 20, fontFamily: Fonts.bodyBold, color: Colors.text },
+  daySub: { fontSize: 12, color: Colors.textMuted },
+  dateFoot: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  link: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.primary },
+  offBox: {
+    gap: Spacing.sm,
+    padding: Spacing.lg,
+    borderRadius: 16,
+    backgroundColor: '#EEF1F0',
+  },
+  offTitle: { fontSize: 15, fontFamily: Fonts.bodySemi, color: Colors.textSecondary },
+  chairRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: BORDER,
+  },
+  changeBtn: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: 12,
+    backgroundColor: '#EEF2F7',
+  },
 
   stepper: {
     flexDirection: 'row',
@@ -1113,7 +1275,8 @@ const styles = StyleSheet.create({
   slots: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   slot: {
     width: 76,
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: BORDER,
@@ -1125,4 +1288,5 @@ const styles = StyleSheet.create({
   slotOff: { backgroundColor: '#EEF1F0', borderColor: '#ECEEF1' },
   slotText: { fontSize: 15, fontFamily: Fonts.bodySemi, color: Colors.text },
   slotTextOff: { color: '#B5BCC6', textDecorationLine: 'line-through' },
+  slotReason: { fontSize: 10, color: '#9AA3AE' },
 });

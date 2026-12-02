@@ -109,6 +109,15 @@ export type ClinicInfo = {
 
 export type StaffRef = { id: string; name: string };
 
+/** Hekimin haftalık çalışma planı (dakika cinsinden). Planı olmayan hekim klinik saatlerinde çalışır. */
+export type DoctorPlan = {
+  defaultChairId: string | null;
+  breakStart: number | null;
+  breakEnd: number | null;
+  /** ISO hafta günü (1 = Pazartesi … 7 = Pazar) → çalışma aralığı; olmayan gün çalışmıyor. */
+  hours: Partial<Record<number, { start: number; end: number }>>;
+};
+
 export type ReadySession = {
   status: 'ready';
   userId: string;
@@ -119,6 +128,8 @@ export type ReadySession = {
   permissions: Set<string>;
   doctors: StaffRef[];
   chairs: StaffRef[];
+  /** Hekim üye kimliği → çalışma planı (Ayarlar → Hekim Çalışma Planı) */
+  doctorPlans: Record<string, DoctorPlan>;
 };
 
 export type SessionState =
@@ -155,7 +166,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
   const roles = (m.member_roles ?? []).map((r) => r.role);
   const c = m.clinics;
 
-  const [perms, doctorRows, chairRows] = await Promise.all([
+  const [perms, doctorRows, chairRows, planRows] = await Promise.all([
     roles.length
       ? supabase.from('role_permissions').select('permission').in('role', roles)
       : Promise.resolve({ data: [], error: null }),
@@ -170,8 +181,14 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       .eq('clinic_id', c.id)
       .eq('active', true)
       .order('name'),
+    supabase
+      .from('doctor_plans')
+      .select(
+        'member_id, default_chair_id, break_start, break_end, doctor_hours(weekday, starts, ends)',
+      )
+      .eq('clinic_id', c.id),
   ]);
-  for (const r of [perms, doctorRows, chairRows]) {
+  for (const r of [perms, doctorRows, chairRows, planRows]) {
     if (r.error) throw toAppError(r.error, 'Klinik bilgisi yüklenemedi.');
   }
 
@@ -209,6 +226,22 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       .map((d) => ({ id: d.member_id, name: d.clinic_members!.display_name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     chairs: (chairRows.data ?? []).map((ch) => ({ id: ch.id, name: ch.name })),
+    doctorPlans: Object.fromEntries(
+      (planRows.data ?? []).map((p) => {
+        const toMin = (t: string | null) => (t ? timeToMinutes(t.slice(0, 5)) : null);
+        const hours: DoctorPlan['hours'] = {};
+        for (const h of p.doctor_hours ?? []) {
+          hours[h.weekday] = { start: toMin(h.starts)!, end: toMin(h.ends)! };
+        }
+        const plan: DoctorPlan = {
+          defaultChairId: p.default_chair_id,
+          breakStart: toMin(p.break_start),
+          breakEnd: toMin(p.break_end),
+          hours,
+        };
+        return [p.member_id, plan];
+      }),
+    ),
   };
 }
 

@@ -353,6 +353,70 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"doctor_hours": {
+                  Row: {
+                    "clinic_id": string,"ends": string,"member_id": string,"starts": string,"weekday": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"ends": string,"member_id": string,"starts": string,"weekday": number
+                  }
+                  Update: {
+                    "clinic_id"?: string,"ends"?: string,"member_id"?: string,"starts"?: string,"weekday"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "doctor_hours_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "doctor_hours_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "doctor_plans"
+      referencedColumns: ["member_id"]
+    }
+                  ]
+                },"doctor_plans": {
+                  Row: {
+                    "break_end": string | null,"break_start": string | null,"clinic_id": string,"default_chair_id": string | null,"member_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "break_end"?: string | null,"break_start"?: string | null,"clinic_id": string,"default_chair_id"?: string | null,"member_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "break_end"?: string | null,"break_start"?: string | null,"clinic_id"?: string,"default_chair_id"?: string | null,"member_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "doctor_plans_clinic_id_default_chair_id_fkey"
+      columns: ["clinic_id","default_chair_id"]
+isOneToOne: false
+      referencedRelation: "chairs"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_plans_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "doctor_plans_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_plans_clinic_id_updated_by_fkey"
+      columns: ["clinic_id","updated_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"health_checks": {
                   Row: {
                     "appointment_id": string | null,"changed": boolean,"clinic_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"patient_id": string,"source": string
@@ -1587,6 +1651,9 @@ isOneToOne: false
                            },
 "revoke_device":
 { Args: { "p_member": string }; Returns: undefined
+                           },
+"save_doctor_plan":
+{ Args: { "p_break_end": string,"p_break_start": string,"p_clinic": string,"p_default_chair": string,"p_hours": Json,"p_member": string }; Returns: undefined
                            },
 "set_active_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined

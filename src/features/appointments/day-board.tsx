@@ -1,7 +1,8 @@
 /**
- * Takvimin "Gün" görünümü: her koltuk için bir sütun, açılıştan kapanışa saat ızgarası.
- * Randevular başlangıç saatine ve süresine göre konumlanan bloklar olarak çizilir.
- * Boş yarım saatlik dilime dokunmak yeni randevu formunu o günle açar.
+ * Takvimin "Gün" görünümü: her hekim (varsayılan) ya da her koltuk için bir sütun,
+ * açılıştan kapanışa saat ızgarası. Randevular başlangıç saatine ve süresine göre
+ * konumlanan bloklar olarak çizilir. Hekim sütununda hekimin çalışmadığı saatler gri gösterilir.
+ * Boş yarım saatlik dilime dokunmak yeni randevu formunu o gün ve saatle açar.
  */
 
 import { useRouter } from 'expo-router';
@@ -17,9 +18,10 @@ import {
 } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
-import type { ClinicInfo, StaffRef } from '@/features/session/session-context';
+import type { ClinicInfo, DoctorPlan, StaffRef } from '@/features/session/session-context';
 import { minutesToTime, nowLocalDateTime, timeToMinutes } from '@/lib/dates';
 
+import { doctorDay, doctorDayLabel, offBlocks } from './availability';
 import type { Appointment, AppointmentStatus } from './types';
 import { appointmentTitle, timeRange } from './utils';
 
@@ -78,6 +80,29 @@ const stripes: ViewStyle =
       } as unknown as ViewStyle)
     : {};
 
+/** Takvim sütunları hekime mi koltuğa mı göre? */
+export type ColumnMode = 'hekim' | 'koltuk';
+
+type OffBlock = { start: number; end: number; label: string };
+
+type Column = {
+  id: string;
+  name: string;
+  /** Başlıktaki "N randevu" öncesi bilgi (ör. hekimin saatleri) */
+  sub?: string;
+  off: OffBlock[];
+  items: Appointment[];
+};
+
+/** Webde hekimin çalışmadığı saatler çizgili zeminle gösterilir (yerelde düz gri). */
+const offStripes: ViewStyle =
+  Platform.OS === 'web'
+    ? ({
+        backgroundImage:
+          'repeating-linear-gradient(135deg, rgba(107,119,129,0.08) 0 6px, transparent 6px 12px)',
+      } as unknown as ViewStyle)
+    : {};
+
 /** Dakikada bir yenilenen "şu an" (klinik yerel). */
 function useNowLocal() {
   const [now, setNow] = useState(() => nowLocalDateTime());
@@ -92,6 +117,9 @@ export function DayBoard({
   day,
   appointments,
   chairs,
+  doctors,
+  doctorPlans,
+  mode,
   clinic,
   canWrite,
   onSlotPress,
@@ -101,9 +129,14 @@ export function DayBoard({
   /** Yalnızca bu güne ait randevular */
   appointments: Appointment[];
   chairs: StaffRef[];
+  /** Aktif hekimler */
+  doctors: StaffRef[];
+  doctorPlans: Record<string, DoctorPlan>;
+  mode: ColumnMode;
   clinic: ClinicInfo;
   canWrite: boolean;
-  onSlotPress: (start: string) => void;
+  /** `columnId`: hekim modunda hekim üye kimliği, koltuk modunda koltuk kimliği */
+  onSlotPress: (start: string, columnId: string) => void;
 }) {
   const now = useNowLocal();
   const isToday = now.slice(0, 10) === day;
@@ -117,30 +150,45 @@ export function DayBoard({
     return out;
   }, [clinic.openMin, clinic.closeMin]);
 
-  const byChair = useMemo(() => {
-    const map = new Map<string, Appointment[]>(chairs.map((c) => [c.id, []]));
+  const columns = useMemo<Column[]>(() => {
+    const byDoctor = mode === 'hekim';
+    const base = byDoctor ? doctors : chairs;
+    const keyOf = (a: Appointment) => (byDoctor ? a.doctorMemberId : a.chairId);
+    const map = new Map<string, Appointment[]>(base.map((c) => [c.id, []]));
+    // Listede olmayan (ör. pasif) hekim/koltuktaki randevular için ek sütun.
+    const extra = new Map<string, StaffRef>();
     // İptaller önce çizilir; aynı saate verilen yeni randevu üstte görünür.
     const sorted = [...appointments].sort(
       (a, b) => Number(b.status === 'iptal') - Number(a.status === 'iptal'),
     );
-    for (const a of sorted) map.get(a.chairId)?.push(a);
-    return map;
-  }, [appointments, chairs]);
-
-  /** Koltuk listesinde olmayan (ör. pasif) koltuktaki randevular için ek sütun. */
-  const columns = useMemo(() => {
-    const extra = new Map<string, StaffRef>();
-    for (const a of appointments) {
-      if (!byChair.has(a.chairId)) extra.set(a.chairId, { id: a.chairId, name: a.chairName });
+    for (const a of sorted) {
+      const key = keyOf(a);
+      if (!map.has(key)) {
+        map.set(key, []);
+        extra.set(key, { id: key, name: byDoctor ? a.doctorName : a.chairName });
+      }
+      map.get(key)!.push(a);
     }
-    return [...chairs, ...extra.values()];
-  }, [appointments, byChair, chairs]);
+    const plain = (c: StaffRef): Column => ({ ...c, off: [], items: map.get(c.id) ?? [] });
+    if (!byDoctor) return [...chairs, ...extra.values()].map(plain);
+    return [
+      ...doctors.map((d): Column => {
+        const dd = doctorDay(day, clinic, doctorPlans[d.id]);
+        return { ...plain(d), sub: doctorDayLabel(dd), off: offBlocks(dd, clinic) };
+      }),
+      ...[...extra.values()].map(plain),
+    ];
+  }, [appointments, chairs, clinic, day, doctorPlans, doctors, mode]);
 
   const showNow = isToday && nowMin >= clinic.openMin && nowMin <= clinic.closeMin;
   const nowTop = (nowMin - clinic.openMin) * PX_PER_MIN;
 
   if (columns.length === 0) {
-    return <Text style={styles.empty}>Klinikte tanımlı koltuk yok.</Text>;
+    return (
+      <Text style={styles.empty}>
+        {mode === 'hekim' ? 'Klinikte tanımlı hekim yok.' : 'Klinikte tanımlı koltuk yok.'}
+      </Text>
+    );
   }
 
   return (
@@ -152,18 +200,18 @@ export function DayBoard({
         {/* Sütun başlıkları */}
         <View style={styles.headerRow}>
           <View style={{ width: GUTTER }} />
-          {columns.map((c) => {
-            const count = (byChair.get(c.id) ?? appointments.filter((a) => a.chairId === c.id))
-              .length;
-            return (
-              <View key={c.id} style={styles.columnHeader}>
-                <Text style={styles.columnTitle} numberOfLines={1}>
-                  {c.name}
-                </Text>
-                <Text style={styles.columnCount}>{count} randevu</Text>
-              </View>
-            );
-          })}
+          {columns.map((c) => (
+            <View key={c.id} style={styles.columnHeader}>
+              <Text style={styles.columnTitle} numberOfLines={1}>
+                {c.name}
+              </Text>
+              <Text style={styles.columnCount} numberOfLines={1}>
+                {c.sub === 'Çalışmıyor' && c.items.length === 0
+                  ? c.sub
+                  : `${c.sub ? `${c.sub} · ` : ''}${c.items.length} randevu`}
+              </Text>
+            </View>
+          ))}
         </View>
 
         <View style={[styles.grid, { height }]}>
@@ -181,7 +229,7 @@ export function DayBoard({
           </View>
 
           {columns.map((c) => {
-            const items = byChair.get(c.id) ?? appointments.filter((a) => a.chairId === c.id);
+            const isOff = (m: number) => c.off.some((b) => m >= b.start && m < b.end);
             return (
               <View key={c.id} style={[styles.column, { height }]}>
                 {/* Boş dilimler (arka plan) */}
@@ -194,11 +242,11 @@ export function DayBoard({
                     m % 60 === 0 && styles.slotHour,
                     past && styles.slotPast,
                   ];
-                  if (!canWrite || past) return <View key={m} style={slotStyle} />;
+                  if (!canWrite || past || isOff(m)) return <View key={m} style={slotStyle} />;
                   return (
                     <Pressable
                       key={m}
-                      onPress={() => onSlotPress(start)}
+                      onPress={() => onSlotPress(start, c.id)}
                       accessibilityRole="button"
                       accessibilityLabel={`${c.name}, ${minutesToTime(m)} için randevu ekle`}
                       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -209,9 +257,35 @@ export function DayBoard({
                   );
                 })}
 
+                {/* Hekimin çalışmadığı saatler (dokunulmaz, randevuların altında) */}
+                {c.off.map((b) => {
+                  const blockHeight = (b.end - b.start) * PX_PER_MIN;
+                  return (
+                    <View
+                      key={`${b.start}-${b.end}`}
+                      pointerEvents="none"
+                      style={[
+                        styles.off,
+                        offStripes,
+                        { top: (b.start - clinic.openMin) * PX_PER_MIN, height: blockHeight },
+                      ]}>
+                      {blockHeight >= 18 ? (
+                        <Text style={styles.offLabel} numberOfLines={1}>
+                          {b.label}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+
                 {/* Randevu blokları (dilimlerin kardeşi; iç içe Pressable yok) */}
-                {items.map((a) => (
-                  <AppointmentBlock key={a.id} appointment={a} openMin={clinic.openMin} />
+                {c.items.map((a) => (
+                  <AppointmentBlock
+                    key={a.id}
+                    appointment={a}
+                    openMin={clinic.openMin}
+                    showChair={mode === 'hekim'}
+                  />
                 ))}
               </View>
             );
@@ -234,9 +308,12 @@ export function DayBoard({
 function AppointmentBlock({
   appointment: a,
   openMin,
+  showChair,
 }: {
   appointment: Appointment;
   openMin: number;
+  /** Hekim sütununda koltuk sütundan anlaşılmaz; kartta gösterilir. */
+  showChair: boolean;
 }) {
   const router = useRouter();
   const look = looks[a.status];
@@ -253,7 +330,7 @@ function AppointmentBlock({
         router.push({ pathname: '/takvim/[id]', params: { id: a.id } }, { withAnchor: true })
       }
       accessibilityRole="link"
-      accessibilityLabel={`${timeRange(a)} ${a.patientName}${label ? `, ${label}` : ''}`}
+      accessibilityLabel={`${timeRange(a)} ${a.patientName}${showChair ? `, ${a.chairName}` : ''}${label ? `, ${label}` : ''}`}
       style={({ pressed }) => [
         styles.block,
         {
@@ -272,6 +349,11 @@ function AppointmentBlock({
         <Text style={[styles.blockTime, { color: look.text }]} numberOfLines={1}>
           {compact ? a.start.slice(11, 16) : timeRange(a)}
         </Text>
+        {showChair ? (
+          <Text style={styles.blockChair} numberOfLines={1}>
+            {a.chairName}
+          </Text>
+        ) : null}
         {label && !compact ? (
           <Text
             style={[styles.blockStatus, { color: cancelled ? Colors.textSecondary : look.accent }]}
@@ -293,7 +375,7 @@ function AppointmentBlock({
           </Text>
           {blockHeight >= 66 ? (
             <Text style={styles.blockMeta} numberOfLines={1}>
-              {appointmentTitle(a)} · {a.doctorName}
+              {showChair ? appointmentTitle(a) : `${appointmentTitle(a)} · ${a.doctorName}`}
             </Text>
           ) : null}
         </>
@@ -345,6 +427,20 @@ const styles = StyleSheet.create({
   slotHour: { borderTopColor: Colors.border },
   slotPast: { backgroundColor: '#FAFBFA' },
   slotActive: { backgroundColor: Colors.primarySoft },
+  off: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    backgroundColor: '#F1F3F2',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
+    overflow: 'hidden',
+  },
+  offLabel: { fontSize: 11, fontFamily: Fonts.bodyMedium, color: Colors.textMuted },
   block: {
     position: 'absolute',
     left: 4,
@@ -364,6 +460,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Fonts.bodySemi,
     fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  blockChair: {
+    fontSize: 10,
+    fontFamily: Fonts.bodySemi,
+    color: Colors.textSecondary,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 4,
     flexShrink: 1,
   },
   blockStatus: { fontSize: 11, fontFamily: Fonts.bodySemi, marginLeft: 'auto' },

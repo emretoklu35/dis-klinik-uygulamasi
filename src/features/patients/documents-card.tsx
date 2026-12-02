@@ -54,16 +54,20 @@ export function DocumentsCard({
   patientName,
   onChanged,
   style,
+  autoUpload,
 }: {
   patientId: string;
   patientName: string;
   /** KVKK yüklenince hasta bilgisi (onam durumu) yenilensin */
   onChanged?: () => void;
   style?: ViewStyle;
+  /** Verilirse yükleme penceresi bu türle hemen açılır (ör. ?belge=anamnez) */
+  autoUpload?: DocumentKind;
 }) {
   const { can } = useClinicSession();
   const { data, loading, error, reload } = usePatientDocuments(patientId);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => !!autoUpload);
+  const [preset, setPreset] = useState<DocumentKind | undefined>(autoUpload);
   const [viewing, setViewing] = useState<PatientDocument | null>(null);
   const allowed = KIND_ORDER.filter((k) =>
     k === 'kvkk' ? can('belge.kvkk') : k === 'anamnez' ? can('belge.anamnez') : can('belge.yaz'),
@@ -151,15 +155,25 @@ export function DocumentsCard({
         ))
       )}
 
-      {adding ? (
+      {adding && canUpload ? (
         <UploadSheet
           patientId={patientId}
           patientName={patientName}
           kinds={allowed}
-          defaultKind={!hasKvkk && allowed.includes('kvkk') ? 'kvkk' : allowed[0]}
-          onClose={() => setAdding(false)}
+          defaultKind={
+            preset && allowed.includes(preset)
+              ? preset
+              : !hasKvkk && allowed.includes('kvkk')
+                ? 'kvkk'
+                : allowed[0]
+          }
+          onClose={() => {
+            setAdding(false);
+            setPreset(undefined);
+          }}
           onSaved={() => {
             setAdding(false);
+            setPreset(undefined);
             reload();
             onChanged?.();
           }}

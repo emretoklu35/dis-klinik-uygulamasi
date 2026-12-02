@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -23,6 +23,7 @@ export function Screen({
   subtitle,
   headerRight,
   inStack = false,
+  scrollRef,
   children,
 }: {
   /** Boş bırakılırsa sayfa başlığı çizilmez (ör. üstte gezinme çubuğu varsa). */
@@ -31,6 +32,8 @@ export function Screen({
   headerRight?: ReactNode;
   /** Üstünde gezinme çubuğu olan sayfalar için: üst güvenli alan boşluğunu çubuk zaten bırakır. */
   inStack?: boolean;
+  /** Sayfanın belirli bir bölüme kaydırılması gerekiyorsa. */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 }) {
   const isWide = useIsWideLayout();
@@ -40,6 +43,7 @@ export function Screen({
       style={styles.safe}
       edges={inStack ? ['left', 'right'] : ['top', 'left', 'right']}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.scroll, isWide && styles.scrollWide]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>

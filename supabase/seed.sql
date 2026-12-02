@@ -456,3 +456,8 @@ insert into public.patient_documents (id, clinic_id, patient_id, kind, title, si
    'tedavi_onam', 'İmplant onamı', '2026-11-20',
    array['c0000000-0000-4000-8000-000000000001/e0000000-0000-4000-8000-000000000003/tedavi_onam/dd000000-0000-4000-8000-0000000000d3/1.jpg'],
    'b0000000-0000-4000-8000-000000000005', '2026-11-20 11:40+03');
+
+-- Anamnez son yazılı form tarihleri (SAHTE): güncel, süresi dolmuş ve hiç formu olmayan örnekler
+update public.patient_medical set last_form_at = '2025-02-03' where patient_id = 'e0000000-0000-4000-8000-000000000001';
+update public.patient_medical set last_form_at = current_date - 175 where patient_id = 'e0000000-0000-4000-8000-000000000002';
+update public.patient_medical set last_form_at = current_date - 12 where patient_id = 'e0000000-0000-4000-8000-000000000003';

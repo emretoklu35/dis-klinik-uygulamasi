@@ -41,13 +41,14 @@ import { closeVisit, isVisitClosed, usePatientNotes } from '@/features/notes/not
 import { Odontogram } from '@/features/notes/odontogram';
 import { parseTeeth } from '@/features/notes/teeth';
 import { NOTE_TEMPLATES } from '@/features/notes/templates';
+import { healthRepository, isMajorKind, useHealthSummary } from '@/features/patients/health';
 import { usePatient, useTreatmentPlans } from '@/features/patients/hooks';
 import type { Treatment } from '@/features/patients/types';
 import { fullName, normalizeForSearch, treatmentStatusLabels } from '@/features/patients/utils';
 import { usePatientAccount, usePriceList, type PriceItem } from '@/features/payments/payments';
 import { useClinicSession } from '@/features/session/session-context';
 import { formatQty, useStockItems, type StockItem } from '@/features/stock/stock';
-import { addDays, formatDayLong, todayKey } from '@/lib/dates';
+import { addDays, formatDayLong, todayKey, toClinicLocal } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
 type Extra = {
@@ -76,7 +77,7 @@ function firstLot(item: StockItem) {
 export default function CloseVisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { can } = useClinicSession();
+  const { can, clinic } = useClinicSession();
   const { data: appt, loading: apptLoading } = useAppointment(id);
   const { data: patient } = usePatient(appt?.patientId ?? undefined);
   const { data: plans } = useTreatmentPlans(appt?.patientId ?? undefined, can('tedavi.oku'));
@@ -84,6 +85,9 @@ export default function CloseVisitScreen() {
   const { data: prices } = usePriceList(can('odeme.yaz'));
   const { data: account } = usePatientAccount(appt?.patientId ?? undefined);
   const { data: stock } = useStockItems(can('stok.kullanim'));
+  const { data: health, reload: reloadHealth } = useHealthSummary(appt?.patientId ?? undefined);
+  const [confirming, setConfirming] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
 
   const [done, setDone] = useState<Set<string> | null>(null);
   const [chargeOff, setChargeOff] = useState<Set<string>>(new Set());
@@ -187,6 +191,13 @@ export default function CloseVisitScreen() {
     );
 
   const doneList = open.filter((t) => selected.has(t.id));
+  // Büyük işlem (implant, çekim, cerrahi…): hekim sağlık bilgisinin bugün teyit edildiğini görür
+  const isMajor =
+    clinic.anamnez.majorCheck &&
+    (doneList.some((t) => isMajorKind(t.kind, clinic)) ||
+      extras.some((e) => /implant|çekim|cekim|cerrahi/i.test(e.procedure)));
+  const checkedToday = !!health?.checkedToday;
+  const blocked = isMajor && clinic.anamnez.block && !!health && !checkedToday;
   const charges = can('odeme.yaz')
     ? doneList
         .map((t) => ({ t, price: priceFor(t) }))
@@ -246,7 +257,26 @@ export default function CloseVisitScreen() {
     if (!price) setFreeText('');
   };
 
+  const confirmHealth = async () => {
+    setConfirming(true);
+    setHealthError(null);
+    try {
+      await healthRepository.record({
+        patientId: patient.id,
+        appointmentId: appt.id,
+        changed: false,
+        source: 'hekim',
+      });
+      reloadHealth();
+    } catch (e) {
+      setHealthError(e instanceof Error ? e.message : 'Sağlık teyidi kaydedilemedi.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   const submit = async () => {
+    if (blocked) return setError('Ayarlara göre sağlık teyidi yapılmadan kapatılamaz.');
     const missingLot = usage.find((u) => {
       const item = stock.find((i) => i.id === u.itemId);
       return item?.trackLots && !u.lotNo;
@@ -757,6 +787,61 @@ export default function CloseVisitScreen() {
         />
       </Card>
 
+      {/* Büyük işlem öncesi sağlık teyidi (Ayarlar → Anamnez Kuralları) */}
+      {isMajor && health ? (
+        <Card title="İşlem öncesi kontrol">
+          {checkedToday && health.lastCheck ? (
+            <View style={[styles.healthBox, styles.healthOk]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={Colors.success} />
+              <Text style={[styles.healthText, { color: Colors.success }]}>
+                {`✓ Sağlık bilgisi bugün teyit edildi · ${toClinicLocal(health.lastCheck.at).slice(11, 16)} · ${health.lastCheck.byName ?? '—'}${health.lastCheck.changed ? ' · değişiklik bildirildi' : ''}`}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.healthBox, styles.healthWarn]}>
+              <View style={styles.inline}>
+                <Ionicons name="alert-circle-outline" size={18} color={Colors.warning} />
+                <Text style={[styles.healthText, { color: Colors.warning }]}>
+                  Sağlık bilgisi bugün sorulmadı. Hastaya kan sulandırıcı, yeni ilaç ve yeni
+                  hastalık olup olmadığını sorun.
+                </Text>
+              </View>
+              <View style={styles.actions}>
+                <Button
+                  label="Değişiklik var"
+                  variant="secondary"
+                  icon="create-outline"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/hastalar/[id]',
+                      params: { id: patient.id, saglik: 'duzenle' },
+                    })
+                  }
+                  disabled={confirming}
+                />
+                <Button
+                  label={confirming ? 'Kaydediliyor…' : 'Hastaya sordum · değişiklik yok'}
+                  icon="checkmark"
+                  onPress={confirmHealth}
+                  disabled={confirming}
+                />
+              </View>
+              {healthError ? <Text style={styles.error}>{healthError}</Text> : null}
+            </View>
+          )}
+          <View style={[styles.healthBox, styles.healthInfo]}>
+            <Text style={[styles.label, health.allergies.length > 0 && { color: Colors.danger }]}>
+              {health.allergies.length ? `Alerji: ${health.allergies.join(', ')}` : 'Alerji yok'}
+            </Text>
+            <Text style={styles.healthInfoText}>
+              {health.conditions.length
+                ? `Hastalık / ilaç: ${health.conditions.join(', ')}`
+                : 'Kayıtlı hastalık / ilaç yok (kan sulandırıcı, bifosfonat, diyabet yok)'}
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+
       {/* Özet ve kaydet */}
       <Card title="Özet">
         <Text style={styles.summary}>
@@ -771,6 +856,13 @@ export default function CloseVisitScreen() {
         <Text style={styles.muted}>
           Kaydedince randevu “tamamlandı” olur. Bir adım kaydedilemezse hiçbiri kaydedilmez.
         </Text>
+        {isMajor && health && !checkedToday ? (
+          <Text style={[styles.muted, blocked && { color: Colors.warning }]}>
+            {blocked
+              ? 'Ayarlara göre sağlık teyidi yapılmadan kapatılamaz.'
+              : 'Teyit yapılmadı; yine de kapatabilirsiniz.'}
+          </Text>
+        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.actions}>
           <Button
@@ -783,7 +875,7 @@ export default function CloseVisitScreen() {
             label={saving ? 'Kaydediliyor…' : 'Seansı kapat'}
             icon="checkmark-done-outline"
             onPress={submit}
-            disabled={saving}
+            disabled={saving || blocked}
           />
         </View>
         {appt.status === 'tamamlandi' ? (
@@ -895,4 +987,10 @@ const styles = StyleSheet.create({
   summary: { fontSize: 16, fontWeight: '700', color: Colors.text },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm, flexWrap: 'wrap' },
   error: { fontSize: 13, color: Colors.danger },
+  healthBox: { gap: Spacing.sm, padding: Spacing.md, borderRadius: Radius.md },
+  healthOk: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.successSoft },
+  healthWarn: { backgroundColor: Colors.warningSoft },
+  healthInfo: { gap: 4, backgroundColor: Colors.background },
+  healthText: { flex: 1, fontSize: 14, fontWeight: '600' },
+  healthInfoText: { fontSize: 13, color: Colors.text },
 });

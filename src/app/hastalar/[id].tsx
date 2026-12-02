@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -197,7 +197,12 @@ function Tag({ label, tone }: { label: string; tone: 'danger' | 'warning' | 'pri
 }
 
 export default function PatientDetailScreen() {
-  const { id, sekme } = useLocalSearchParams<{ id: string; sekme?: TabKey }>();
+  const { id, sekme, saglik, belge } = useLocalSearchParams<{
+    id: string;
+    sekme?: TabKey;
+    saglik?: string;
+    belge?: string;
+  }>();
   const router = useRouter();
   const { data: patient, loading, error, reload } = usePatient(id);
   const { data: appointments } = usePatientAppointments(id);
@@ -218,6 +223,21 @@ export default function PatientDetailScreen() {
     can('tedavi.oku') || can('tedavi.ozet.oku'),
   );
   const [tooth, setTooth] = useState<number | undefined>();
+  // "Geldi" penceresinden sağlık bilgisi düzenlemeye gelindiyse karta bir kez kaydır.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const healthRef = useRef<ComponentRef<typeof View>>(null);
+  const healthY = useRef(0);
+  const patientLoaded = !!patient;
+  useEffect(() => {
+    if (saglik !== 'duzenle' || !patientLoaded) return;
+    // Üstteki kartlar yüklenirken konum kayar; kısa bir bekleyişten sonra karta git.
+    const t = setTimeout(() => {
+      const node = healthRef.current as unknown as { scrollIntoView?: (o: object) => void };
+      if (node?.scrollIntoView) node.scrollIntoView({ block: 'start' });
+      else scrollRef.current?.scrollTo({ y: Math.max(0, healthY.current - 16) });
+    }, 500);
+    return () => clearTimeout(t);
+  }, [saglik, patientLoaded]);
   const tab: TabKey = sekme ?? 'genel';
   const setTab = (t: TabKey) => router.setParams({ sekme: t });
   const reloadMedia = () => {
@@ -327,7 +347,7 @@ export default function PatientDetailScreen() {
   const toothMedia = tooth ? radiographs.filter((r) => parseTeeth(r.tooth).includes(tooth)) : [];
 
   return (
-    <Screen inStack>
+    <Screen inStack scrollRef={scrollRef}>
       <Stack.Screen options={{ title: fullName(patient) }} />
 
       {/* Kimlik + sekmeler: tek başlık alanı */}
@@ -540,6 +560,7 @@ export default function PatientDetailScreen() {
                 patientName={fullName(patient)}
                 onChanged={reload}
                 style={gridItem}
+                autoUpload={belge === 'anamnez' ? 'anamnez' : undefined}
               />
             ) : null}
 
@@ -613,7 +634,13 @@ export default function PatientDetailScreen() {
             )}
           </Card>
 
-          <MedicalCard patient={patient} onSaved={reload} />
+          <View
+            ref={healthRef}
+            onLayout={(e) => {
+              healthY.current = e.nativeEvent.layout.y;
+            }}>
+            <MedicalCard patient={patient} onSaved={reload} autoEdit={saglik === 'duzenle'} />
+          </View>
         </>
       ) : null}
 

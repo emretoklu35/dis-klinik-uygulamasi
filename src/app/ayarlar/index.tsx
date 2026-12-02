@@ -152,8 +152,10 @@ export default function SettingsScreen() {
   const showUsers = can('uye.yonet');
   const showTreatments = can('odeme.oku');
   const showClinic = can('klinik.yonet') || can('indirim.sinirsiz');
+  const showAnamnez = roles.includes('sahip') || roles.includes('yonetici');
   const clinicRows = [
     showClinic ? 'clinic' : null,
+    showAnamnez ? 'anamnez' : null,
     showUsers ? 'users' : null,
     'files',
     can('mesai.yonet') ? 'kiosk' : null,
@@ -253,6 +255,15 @@ export default function SettingsScreen() {
                 subtitle="Proformadaki adres, telefon, e-posta ve indirim sınırı"
                 onPress={() => router.push('/ayarlar/klinik')}
                 last={lastClinicRow === 'clinic'}
+              />
+            ) : null}
+            {showAnamnez ? (
+              <SettingRow
+                icon="medkit-outline"
+                title="Anamnez Kuralları"
+                subtitle="Form yenileme süresi ve büyük işlem kontrolü"
+                onPress={() => router.push('/ayarlar/anamnez')}
+                last={lastClinicRow === 'anamnez'}
               />
             ) : null}
             {showUsers ? (

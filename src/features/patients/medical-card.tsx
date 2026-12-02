@@ -1,12 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, Divider, TextField } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useClinicSession } from '@/features/session/session-context';
+import { toClinicLocal } from '@/lib/dates';
 
 import { AnamnesisFields, fromFormValue, toFormValue, type AnamnesisValue } from './anamnesis';
+import { agoLabel, formState, useHealthChecks, useHealthSummary, type HealthCheck } from './health';
 import { patientRepository } from './repository';
 import type { Patient } from './types';
 
@@ -29,21 +31,149 @@ const stamp = (iso?: string) =>
       })
     : '';
 
+const longDay = (key: string) =>
+  new Date(`${key}T12:00:00`).toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+/** Klinik saatine göre "2 Aralık 2026 14:30" */
+const checkStamp = (iso: string) => {
+  const local = toClinicLocal(iso);
+  return `${longDay(local.slice(0, 10))} ${local.slice(11, 16)}`;
+};
+
+function checkTitle(c: HealthCheck) {
+  if (c.source === 'yenileme') return 'Yıllık yenileme · yeniden imzaladı';
+  if (c.source === 'hekim') return 'Hekim teyidi (büyük işlem öncesi)';
+  return c.changed
+    ? `Değişiklik bildirildi${c.note ? `: ${c.note}` : ''}`
+    : 'Sözlü teyit · değişiklik yok';
+}
+
+function checkIcon(c: HealthCheck): ComponentProps<typeof Ionicons>['name'] {
+  if (c.source === 'yenileme') return 'document-text-outline';
+  if (c.source === 'hekim') return 'medkit-outline';
+  return c.changed ? 'alert-circle-outline' : 'chatbubble-ellipses-outline';
+}
+
+/** Son yazılı form + son sözlü teyit ve silinemez sağlık geçmişi */
+function HealthStatus({ patientId }: { patientId: string }) {
+  const { clinic } = useClinicSession();
+  const { data: summary } = useHealthSummary(patientId);
+  const { data: checks } = useHealthChecks(patientId);
+  const [open, setOpen] = useState(false);
+  if (!summary) return null;
+
+  const months = clinic.anamnez.validMonths;
+  const state = formState(summary.lastFormAt, months);
+  const formColor =
+    state === 'guncel' ? Colors.success : state === 'yenileme' ? Colors.warning : Colors.danger;
+  const formSub =
+    state === 'yok'
+      ? 'İlk gelişte formu doldurtun'
+      : state === 'yenileme'
+        ? 'Süresi doldu · yenileyin'
+        : `${agoLabel(summary.lastFormAt!)} · ${months} ay geçerli`;
+  const last = summary.lastCheck;
+
+  return (
+    <>
+      <View style={styles.grid}>
+        <View style={styles.cell}>
+          <Text style={styles.cellLabel}>Son yazılı form</Text>
+          <Text style={[styles.cellValue, { color: formColor }]}>
+            {summary.lastFormAt ? longDay(summary.lastFormAt) : 'Yok'}
+          </Text>
+          <Text style={[styles.cellSub, state !== 'guncel' && { color: formColor }]}>
+            {formSub}
+          </Text>
+        </View>
+        <View style={styles.cell}>
+          <Text style={styles.cellLabel}>Son sözlü teyit</Text>
+          <Text style={styles.cellValue}>{last ? stamp(last.at) : 'Henüz yok'}</Text>
+          {last ? (
+            <Text style={[styles.cellSub, last.changed && { color: Colors.warning }]}>
+              {`${last.byName ?? '—'} · ${last.changed ? 'değişiklik var' : 'değişiklik yok'}`}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      {checks.length > 0 ? (
+        <View style={styles.history}>
+          <Pressable
+            onPress={() => setOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={6}
+            style={styles.historyToggle}>
+            <Text style={styles.historyTitle}>Sağlık geçmişi</Text>
+            <Text style={styles.historyLink}>
+              {open ? 'Gizle' : `Geçmişi göster (${checks.length})`}
+            </Text>
+            <Ionicons
+              name={open ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={Colors.primary}
+            />
+          </Pressable>
+          {open ? (
+            <>
+              {checks.map((c) => (
+                <View key={c.id} style={styles.checkRow}>
+                  <Ionicons
+                    name={checkIcon(c)}
+                    size={16}
+                    color={c.changed ? Colors.warning : Colors.primary}
+                  />
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text style={styles.checkTitle}>{checkTitle(c)}</Text>
+                    <Text style={styles.statusMeta}>
+                      {`${checkStamp(c.at)} · ${c.byName ?? '—'}`}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+              <Text style={styles.caption}>Kayıtlar silinemez</Text>
+            </>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Sağlık bilgileri: klinik ekip görür (muhasebe görmez).
  * Hekim dışında biri girerse "Hekim onayı bekliyor" olur; hekim onaylar.
  * Klinik not yalnızca hekime açıktır.
  */
-export function MedicalCard({ patient, onSaved }: { patient: Patient; onSaved: () => void }) {
+export function MedicalCard({
+  patient,
+  onSaved,
+  autoEdit,
+}: {
+  patient: Patient;
+  onSaved: () => void;
+  /** true ise kart düzenleme modunda açılır (ör. ?saglik=duzenle) */
+  autoEdit?: boolean;
+}) {
   const { clinic, can } = useClinicSession();
   const medical = patient.medical;
   const canWrite = can('saglik.detay.yaz');
   const canApprove = can('saglik.onay');
   const canNote = can('saglik.not.yaz');
   const seeNote = can('saglik.not.oku');
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState<AnamnesisValue>({ answers: {}, allergies: '' });
-  const [note, setNote] = useState('');
+  const startInEdit = !!autoEdit && canWrite && !!medical;
+  const [editing, setEditing] = useState(() => startInEdit);
+  const [value, setValue] = useState<AnamnesisValue>(() =>
+    startInEdit && medical ? toFormValue(medical) : { answers: {}, allergies: '' },
+  );
+  const [note, setNote] = useState(() =>
+    startInEdit && medical ? (medical.clinicalNotes ?? '') : '',
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -139,6 +269,8 @@ export function MedicalCard({ patient, onSaved }: { patient: Patient; onSaved: (
         </View>
       ) : null}
 
+      {!editing ? <HealthStatus patientId={patient.id} /> : null}
+
       {editing ? (
         <>
           <AnamnesisFields value={value} onChange={setValue} />
@@ -230,4 +362,23 @@ const styles = StyleSheet.create({
   statusOk: { backgroundColor: Colors.successSoft },
   statusTitle: { fontSize: 14, fontFamily: Fonts.bodySemi },
   statusMeta: { fontSize: 12, color: Colors.textSecondary },
+  grid: { flexDirection: 'row', gap: Spacing.sm },
+  cell: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+  },
+  cellLabel: { fontSize: 12, color: Colors.textSecondary },
+  cellValue: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
+  cellSub: { fontSize: 12, color: Colors.textSecondary },
+  history: { gap: Spacing.sm },
+  historyToggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  historyTitle: { flex: 1, fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
+  historyLink: { fontSize: 13, fontFamily: Fonts.bodyMedium, color: Colors.primary },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
+  checkTitle: { fontSize: 13, color: Colors.text },
+  caption: { fontSize: 11, color: Colors.textMuted },
 });

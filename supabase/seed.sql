@@ -478,3 +478,13 @@ insert into public.doctor_hours (member_id, clinic_id, weekday, starts, ends) va
   ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 3, '09:00', '18:00'),
   ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 4, '13:00', '18:00'),
   ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 5, '09:00', '15:00');
+
+-- Ekip profilleri (sahte demo verisi). Cep ve doğum günü yalnızca paylaşmayı seçenlerde rehberde görünür.
+insert into public.member_profiles (member_id, clinic_id, title, work_phone, mobile_phone, mobile_shared,
+                                    emergency_contact, started_on, birthday_day, birthday_month, birthday_shared) values
+  ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'Uzm. Dt. · İmplantoloji', 'Dahili 110', '0500 000 00 11', false, null, '2019-03-01', null, null, false),
+  ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'Dt. · Endodonti', 'Dahili 111', '0500 000 00 12', true, 'Demo Yakın · 0500 000 00 91', '2023-09-01', 18, 12, true),
+  ('b0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'Klinik müdürü', 'Dahili 100', '0500 000 00 13', false, null, '2021-01-04', 4, 4, true),
+  ('b0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'Hasta karşılama', 'Dahili 101', '0500 000 00 14', false, null, '2024-06-03', null, null, false),
+  ('b0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'Baş asistan', 'Dahili 120', '0500 000 00 15', true, 'Demo Aile · 0500 000 00 92', '2022-02-01', 2, 12, true),
+  ('b0000000-0000-4000-8000-000000000007', 'c0000000-0000-4000-8000-000000000001', 'Ön muhasebe · Salı ve Perşembe', 'Dahili 130', '0500 000 00 16', false, null, '2025-05-05', null, null, false);

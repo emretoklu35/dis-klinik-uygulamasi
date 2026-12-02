@@ -150,6 +150,8 @@ export default function SettingsScreen() {
       : 'Henüz desteklenmiyor; ileride telefonda açılabilecek.';
 
   const showUsers = can('uye.yonet');
+  // Mesai Ekranı tableti bir kişi değildir; diğer herkes rehberi ve profilini görür
+  const showTeam = roles.some((r) => r !== 'ekran');
   const showTreatments = can('odeme.oku');
   const showClinic = can('klinik.yonet') || can('indirim.sinirsiz');
   const showPlans = can('klinik.yonet');
@@ -158,7 +160,7 @@ export default function SettingsScreen() {
     showClinic ? 'clinic' : null,
     showPlans ? 'plans' : null,
     showAnamnez ? 'anamnez' : null,
-    showUsers ? 'users' : null,
+    showTeam ? 'users' : null,
     'files',
     can('mesai.yonet') ? 'kiosk' : null,
     can('prim.yonet') ? 'prim' : null,
@@ -295,11 +297,14 @@ export default function SettingsScreen() {
                 last={lastClinicRow === 'anamnez'}
               />
             ) : null}
-            {showUsers ? (
+            {showTeam ? (
               <SettingRow
                 icon="people-outline"
-                title="Kullanıcılar"
-                onPress={soon}
+                title="Ekip"
+                subtitle={
+                  showUsers ? 'Roller, iletişim ve kim ne görür' : 'Ekip rehberi ve profiliniz'
+                }
+                onPress={() => router.push('/ayarlar/ekip')}
                 last={lastClinicRow === 'users'}
               />
             ) : null}

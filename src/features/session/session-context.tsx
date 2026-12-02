@@ -42,6 +42,7 @@ export type Permission =
   | 'medya.yukle'
   | 'medya.istek.oku'
   | 'odeme.oku'
+  | 'kasa.oku'
   | 'odeme.yaz'
   | 'fiyat.yaz'
   | 'odeme.iptal'

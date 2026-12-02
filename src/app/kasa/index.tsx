@@ -512,7 +512,7 @@ function CashDesk() {
 
 export default function CashScreen() {
   const { can } = useClinicSession();
-  if (!can('odeme.oku')) {
+  if (!can('kasa.oku')) {
     return (
       <Screen title="Kasa">
         <Card>

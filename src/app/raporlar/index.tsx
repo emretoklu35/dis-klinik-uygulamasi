@@ -125,7 +125,7 @@ export default function ReportsScreen() {
   const { can } = useClinicSession();
   const all = can('rapor.oku');
   const own = can('rapor.kendi');
-  const pay = can('odeme.oku');
+  const pay = can('kasa.oku');
   const [filter, setFilter] = useState<Group | 'tumu'>('tumu');
   const [pickBasis, setPickBasis] = useState(false);
 

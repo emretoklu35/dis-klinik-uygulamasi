@@ -152,9 +152,11 @@ export default function SettingsScreen() {
   const showUsers = can('uye.yonet');
   const showTreatments = can('odeme.oku');
   const showClinic = can('klinik.yonet') || can('indirim.sinirsiz');
+  const showPlans = can('klinik.yonet');
   const showAnamnez = roles.includes('sahip') || roles.includes('yonetici');
   const clinicRows = [
     showClinic ? 'clinic' : null,
+    showPlans ? 'plans' : null,
     showAnamnez ? 'anamnez' : null,
     showUsers ? 'users' : null,
     'files',
@@ -255,6 +257,15 @@ export default function SettingsScreen() {
                 subtitle="Proformadaki adres, telefon, e-posta ve indirim sınırı"
                 onPress={() => router.push('/ayarlar/klinik')}
                 last={lastClinicRow === 'clinic'}
+              />
+            ) : null}
+            {showPlans ? (
+              <SettingRow
+                icon="time-outline"
+                title="Hekim Çalışma Planı"
+                subtitle="Hekimlerin çalışma günleri, saatleri ve koltukları"
+                onPress={() => router.push('/ayarlar/hekim-plani')}
+                last={lastClinicRow === 'plans'}
               />
             ) : null}
             {showAnamnez ? (

@@ -22,8 +22,12 @@ function validDateParam(clinic: ClinicInfo, date?: string) {
 export default function NewAppointmentScreen() {
   const router = useRouter();
   const session = useClinicSession();
-  const { date, patientId, sonraki } = useLocalSearchParams<{
+  const { date, time, doctor, patientId, sonraki } = useLocalSearchParams<{
     date?: string;
+    /** Takvimde dokunulan dilim 'SS:DD' */
+    time?: string;
+    /** Takvimde dokunulan hekim sütunu (hekim üye kimliği) */
+    doctor?: string;
     patientId?: string;
     sonraki?: string;
   }>();
@@ -39,12 +43,16 @@ export default function NewAppointmentScreen() {
   }
 
   const dateParam = validDateParam(session.clinic, date);
+  const timeParam = dateParam && time && /^\d{2}:\d{2}$/.test(time) ? time : undefined;
+  const doctorParam = session.doctors.some((d) => d.id === doctor) ? doctor : undefined;
   // Hekimin istediği sonraki seans: hedef gün (geçmişse bugünden sonraki ilk iş günü), süre, hekim
   const nextDay = next
     ? nextWorkingDay(next.targetDay > todayKey() ? next.targetDay : todayKey(), session.clinic)
     : undefined;
   const initial = emptyAppointmentForm(session, {
     ...(dateParam ? { date: dateParam } : {}),
+    ...(timeParam ? { time: timeParam } : {}),
+    ...(doctorParam ? { doctorMemberId: doctorParam } : {}),
     ...(next
       ? {
           date: dateParam ?? nextDay,

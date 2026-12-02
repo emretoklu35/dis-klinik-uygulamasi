@@ -8,7 +8,7 @@ import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { CalendarSidePanel } from '@/features/appointments/calendar-side-panel';
 import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
 import { AppointmentCard, AppointmentChip } from '@/features/appointments/components';
-import { DayBoard } from '@/features/appointments/day-board';
+import { DayBoard, type ColumnMode } from '@/features/appointments/day-board';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import type { Appointment } from '@/features/appointments/types';
 import { useClinicSession, type ClinicInfo } from '@/features/session/session-context';
@@ -54,11 +54,25 @@ function occupancy(items: Appointment[], chairCount: number, clinic: ClinicInfo,
   return Math.min(100, Math.round((booked / capacity) * 100));
 }
 
-function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
-  const options: { value: Mode; label: string }[] = [
-    { value: 'gun', label: 'Gün' },
-    { value: 'hafta', label: 'Hafta' },
-  ];
+const modeOptions: { value: Mode; label: string }[] = [
+  { value: 'gun', label: 'Gün' },
+  { value: 'hafta', label: 'Hafta' },
+];
+
+const columnOptions: { value: ColumnMode; label: string }[] = [
+  { value: 'hekim', label: 'Hekime göre' },
+  { value: 'koltuk', label: 'Koltuğa göre' },
+];
+
+function SegmentedToggle<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
   return (
     <View style={styles.toggle} accessibilityRole="radiogroup">
       {options.map((o) => {
@@ -111,12 +125,13 @@ export default function CalendarRoute() {
 function CalendarScreen({ initial }: { initial?: string }) {
   const router = useRouter();
   const isWide = useIsWideLayout();
-  const { clinic, chairs, can } = useClinicSession();
+  const { clinic, chairs, doctors, doctorPlans, can } = useClinicSession();
   const canWrite = can('randevu.yaz');
   const [selected, setSelected] = useState(() => initial ?? initialDay(clinic));
   // Seçim yapılmadıysa geniş ekranda "Gün", dar ekranda mevcut haftalık görünüm
   const [modeChoice, setModeChoice] = useState<Mode | null>(null);
   const mode: Mode = modeChoice ?? (isWide ? 'gun' : 'hafta');
+  const [columnMode, setColumnMode] = useState<ColumnMode>('hekim');
   const weekStart = startOfWeek(selected);
   const days = useMemo(
     () => clinic.workingDays.map((d) => addDays(weekStart, d - 1)),
@@ -137,8 +152,8 @@ function CalendarScreen({ initial }: { initial?: string }) {
   const goWeek = (delta: number) => setSelected(addDays(weekStart, delta * 7));
   const go = (delta: 1 | -1) =>
     mode === 'gun' ? setSelected(stepWorkingDay(selected, delta, clinic)) : goWeek(delta);
-  const newAppointment = (date?: string) =>
-    router.push({ pathname: '/takvim/yeni', params: date ? { date } : {} });
+  const newAppointment = (date?: string, extra?: { time?: string; doctor?: string }) =>
+    router.push({ pathname: '/takvim/yeni', params: date ? { date, ...extra } : {} });
 
   const dayItems = byDay.get(selected) ?? [];
   const dayActive = dayItems.filter((a) => a.status !== 'iptal');
@@ -161,7 +176,10 @@ function CalendarScreen({ initial }: { initial?: string }) {
         </Pressable>
         <IconButton icon="chevron-forward" label={`Sonraki ${unit}`} onPress={() => go(1)} />
         <View style={styles.navSpacer} />
-        <ModeToggle value={mode} onChange={setModeChoice} />
+        <SegmentedToggle options={modeOptions} value={mode} onChange={setModeChoice} />
+        {mode === 'gun' ? (
+          <SegmentedToggle options={columnOptions} value={columnMode} onChange={setColumnMode} />
+        ) : null}
       </View>
 
       {error ? (
@@ -169,7 +187,7 @@ function CalendarScreen({ initial }: { initial?: string }) {
           <CenteredMessage icon="alert-circle-outline" title={error} />
         </Card>
       ) : mode === 'gun' ? (
-        /* Gün: koltuk sütunlu saat ızgarası */
+        /* Gün: hekim (ya da koltuk) sütunlu saat ızgarası */
         <Card style={styles.boardCard}>
           <View style={styles.boardHead}>
             <Text style={styles.boardTitle}>{formatDayLong(selected)}</Text>
@@ -180,9 +198,18 @@ function CalendarScreen({ initial }: { initial?: string }) {
               day={selected}
               appointments={dayItems}
               chairs={chairs}
+              doctors={doctors}
+              doctorPlans={doctorPlans}
+              mode={columnMode}
               clinic={clinic}
               canWrite={canWrite}
-              onSlotPress={(start) => newAppointment(start.slice(0, 10))}
+              onSlotPress={(start, columnId) =>
+                newAppointment(start.slice(0, 10), {
+                  time: start.slice(11, 16),
+                  // Hekim sütununda hekim de gelir; koltuk yine otomatik atanır
+                  ...(columnMode === 'hekim' ? { doctor: columnId } : {}),
+                })
+              }
             />
           ) : (
             <Text style={styles.empty}>Klinik bu gün kapalı.</Text>

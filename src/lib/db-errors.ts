@@ -13,6 +13,7 @@ export function toAppError(error: DbError, fallback = 'İşlem tamamlanamadı.')
       // Kendi tetikleyicilerimiz Türkçe mesajla 42501 fırlatır; RLS'nin İngilizce mesajı yerine genel mesaj.
       return new AppError(/[çğıöşüİ]/i.test(message) ? message : 'Bu işlem için yetkiniz yok.');
     case '23514':
+    case '22023':
       return new AppError(/[çğıöşüİ]/i.test(message) ? message : 'Girilen bilgiler geçersiz.');
     case '23505':
       return new AppError('Bu kayıt zaten var.');

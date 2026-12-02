@@ -15,7 +15,8 @@ import { startTime } from '@/features/appointments/utils';
 import { nextVisitSummary, useOpenNextVisits } from '@/features/appointments/next-visits';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
-import { todayKey } from '@/lib/dates';
+import { leaveRangeLabel, useLeaveInbox } from '@/features/appointments/leaves';
+import { addDays, formatDayShort, todayKey } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
 import { ArrivalHealthSheet } from './arrival-health';
@@ -280,6 +281,8 @@ type InboxItem = {
   people?: InboxPatient[];
   /** Alt satır kırmızı (ör. geciken görev) */
   subDanger?: boolean;
+  /** Kişiye tıklayınca açılacak sayfa (varsayılan: hasta sayfası) */
+  personHref?: (p: InboxPatient) => Href;
 };
 
 const toneStyle = {
@@ -296,6 +299,7 @@ export function WorkInbox() {
   const { data: tasks } = useTasks();
   const { data: people } = useInboxPatients();
   const { data: pendingAnamnesis } = usePendingAnamnesis();
+  const { data: leaveInbox } = useLeaveInbox();
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
@@ -336,6 +340,46 @@ export function WorkInbox() {
       params: { id: pendingAnamnesis[0]?.patientId ?? '' },
     },
     people: pendingAnamnesis,
+  });
+  add(leaveInbox.pending, {
+    key: 'izin-onay',
+    icon: 'airplane-outline',
+    tone: 'warning',
+    title: (n) => `${n} izin talebi onayınızı bekliyor`,
+    sub: 'Etkilenecek randevuları görüp onaylayın ya da reddedin',
+    cta: 'İzinler',
+    href: '/izinler',
+  });
+  for (const l of leaveInbox.decided) {
+    items.push({
+      key: `izin-yanit-${l.id}`,
+      icon: 'airplane-outline',
+      tone: l.status === 'onaylandi' ? 'primary' : 'danger',
+      title: `İzin talebiniz ${l.status === 'onaylandi' ? 'onaylandı' : 'reddedildi'}`,
+      sub:
+        l.status === 'reddedildi' && l.decisionNote
+          ? `${leaveRangeLabel(l)} · ${l.decisionNote}`
+          : leaveRangeLabel(l),
+      subDanger: l.status === 'reddedildi',
+      cta: 'İzinlerim',
+      href: '/izinler',
+    });
+  }
+  add(leaveInbox.affected.length, {
+    key: 'izin-randevu',
+    icon: 'call-outline',
+    tone: 'danger',
+    title: (n) => `İzinli hekimin ${n} randevusuna yeni saat verin`,
+    sub: `${[...new Set(leaveInbox.affected.map((a) => a.doctorName))].join(', ')} izinli · hastayı arayıp randevuyu taşıyın`,
+    cta: 'İzinler',
+    href: '/izinler',
+    people: leaveInbox.affected.map((a) => ({
+      appointmentId: a.appointmentId,
+      patientId: a.patientId ?? '',
+      name: a.patientName,
+      start: a.start,
+    })),
+    personHref: (p) => ({ pathname: '/takvim/[id]', params: { id: p.appointmentId ?? '' } }),
   });
   add(data.unconfirmed, {
     key: 'teyit',
@@ -466,7 +510,11 @@ export function WorkInbox() {
                   <Pressable
                     key={p.appointmentId ?? p.patientId}
                     onPress={() =>
-                      router.push({ pathname: '/hastalar/[id]', params: { id: p.patientId } })
+                      router.push(
+                        it.personHref
+                          ? it.personHref(p)
+                          : { pathname: '/hastalar/[id]', params: { id: p.patientId } },
+                      )
                     }
                     accessibilityRole="link"
                     accessibilityLabel={
@@ -496,8 +544,14 @@ export function WorkInbox() {
   );
 }
 
-/** "Bugün" / "Yarın" (iş kutusu yalnızca bu iki günü gösterir) */
-const dayLabel = (local: string) => (local.slice(0, 10) === todayKey() ? 'Bugün' : 'Yarın');
+/** "Bugün" / "Yarın" / "Çar 9 Ara" */
+const dayLabel = (local: string) => {
+  const day = local.slice(0, 10);
+  const today = todayKey();
+  if (day === today) return 'Bugün';
+  if (day === addDays(today, 1)) return 'Yarın';
+  return formatDayShort(day);
+};
 
 const styles = StyleSheet.create({
   nextVisit: {

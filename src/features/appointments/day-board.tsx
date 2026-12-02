@@ -22,6 +22,7 @@ import type { ClinicInfo, DoctorPlan, StaffRef } from '@/features/session/sessio
 import { minutesToTime, nowLocalDateTime, timeToMinutes } from '@/lib/dates';
 
 import { doctorDay, doctorDayLabel, offBlocks } from './availability';
+import type { DoctorLeave } from './leaves';
 import type { Appointment, AppointmentStatus } from './types';
 import { appointmentTitle, timeRange } from './utils';
 
@@ -119,6 +120,7 @@ export function DayBoard({
   chairs,
   doctors,
   doctorPlans,
+  leaves = [],
   mode,
   clinic,
   canWrite,
@@ -132,6 +134,8 @@ export function DayBoard({
   /** Aktif hekimler */
   doctors: StaffRef[];
   doctorPlans: Record<string, DoctorPlan>;
+  /** Onaylı izinler (hekim sütununda taralı "İzinli") */
+  leaves?: DoctorLeave[];
   mode: ColumnMode;
   clinic: ClinicInfo;
   canWrite: boolean;
@@ -173,12 +177,12 @@ export function DayBoard({
     if (!byDoctor) return [...chairs, ...extra.values()].map(plain);
     return [
       ...doctors.map((d): Column => {
-        const dd = doctorDay(day, clinic, doctorPlans[d.id]);
+        const dd = doctorDay(day, clinic, doctorPlans[d.id], leaves, d.id);
         return { ...plain(d), sub: doctorDayLabel(dd), off: offBlocks(dd, clinic) };
       }),
       ...[...extra.values()].map(plain),
     ];
-  }, [appointments, chairs, clinic, day, doctorPlans, doctors, mode]);
+  }, [appointments, chairs, clinic, day, doctorPlans, doctors, leaves, mode]);
 
   const showNow = isToday && nowMin >= clinic.openMin && nowMin <= clinic.closeMin;
   const nowTop = (nowMin - clinic.openMin) * PX_PER_MIN;

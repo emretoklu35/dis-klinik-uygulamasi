@@ -94,12 +94,17 @@ function AppTabs() {
       ))}
       {/* Sekme çubuğunda görünmeyen ekranlar: Ana Sayfa → Hızlı İşlemler'den açılır */}
       {/* href: null bu sürümde ekranı yönlendirir; bunun yerine yalnızca düğmesi gizlenir */}
-      {['aktivite', 'mesai'].map((name) => (
+      {['aktivite', 'mesai', 'izinler'].map((name) => (
         <Tabs.Screen
           key={name}
           name={name}
           options={{
-            title: name === 'aktivite' ? 'Aktivite Akışı' : 'Mesai Takibi',
+            title:
+              name === 'aktivite'
+                ? 'Aktivite Akışı'
+                : name === 'mesai'
+                  ? 'Mesai Takibi'
+                  : 'İzinler',
             tabBarButton: () => null,
             tabBarItemStyle: { display: 'none' },
           }}

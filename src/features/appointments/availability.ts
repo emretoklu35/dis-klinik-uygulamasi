@@ -8,26 +8,38 @@ import type { ClinicInfo, DoctorPlan, StaffRef } from '@/features/session/sessio
 import { isoWeekday, minutesToTime, nowLocalDateTime, timeToMinutes } from '@/lib/dates';
 
 import { isWorkingDay } from './clinic';
+import { leavesOn, type DoctorLeave } from './leaves';
 import { blocksTime } from './rules';
 import type { Appointment } from './types';
 
 export type DoctorDay =
-  | { working: false; reason: 'klinik' | 'plan' }
+  | { working: false; reason: 'klinik' | 'plan' | 'izin' }
   | {
       working: true;
       start: number;
       end: number;
       breakStart: number | null;
       breakEnd: number | null;
+      /** O günkü saatli izinler (onaylı) */
+      leaves: { start: number; end: number }[];
     };
 
-/** Hekimin o gün çalışıp çalışmadığı ve saatleri. Planı yoksa klinik saatleri geçerli. */
+/**
+ * Hekimin o gün çalışıp çalışmadığı ve saatleri. Planı yoksa klinik saatleri geçerli.
+ * `leaves`: onaylı izinler (herhangi bir hekim/gün; burada hekime ve güne göre süzülür).
+ */
 export function doctorDay(
   dayKey: string,
   clinic: ClinicInfo,
   plan: DoctorPlan | undefined,
+  leaves: DoctorLeave[] = [],
+  memberId?: string,
 ): DoctorDay {
   if (!isWorkingDay(dayKey, clinic)) return { working: false, reason: 'klinik' };
+  const todays = memberId ? leavesOn(leaves, memberId, dayKey) : [];
+  if (todays.some((l) => l.start == null || l.end == null))
+    return { working: false, reason: 'izin' };
+  const hourly = todays.map((l) => ({ start: l.start!, end: l.end! }));
   if (!plan) {
     return {
       working: true,
@@ -35,6 +47,7 @@ export function doctorDay(
       end: clinic.closeMin,
       breakStart: null,
       breakEnd: null,
+      leaves: hourly,
     };
   }
   const h = plan.hours[isoWeekday(dayKey)];
@@ -45,12 +58,25 @@ export function doctorDay(
     end: Math.min(h.end, clinic.closeMin),
     breakStart: plan.breakStart,
     breakEnd: plan.breakEnd,
+    leaves: hourly,
   };
 }
 
-/** "09:00–18:00" ya da "Çalışmıyor" */
+/** "09:00–18:00", "İzinli" ya da "Çalışmıyor" */
 export function doctorDayLabel(d: DoctorDay) {
-  return d.working ? `${minutesToTime(d.start)}–${minutesToTime(d.end)}` : 'Çalışmıyor';
+  if (d.working) {
+    const base = `${minutesToTime(d.start)}–${minutesToTime(d.end)}`;
+    return d.leaves.length ? `${base} · kısmen izinli` : base;
+  }
+  return d.reason === 'izin' ? 'İzinli' : 'Çalışmıyor';
+}
+
+/** Gün kapalıysa nedeni (form uyarıları için) */
+export function closedReason(d: DoctorDay, doctorName = 'Hekim') {
+  if (d.working) return null;
+  if (d.reason === 'klinik') return 'Klinik bu gün kapalı.';
+  if (d.reason === 'izin') return `${doctorName} bu gün izinli.`;
+  return `${doctorName} bu gün çalışmıyor.`;
 }
 
 /** Saat hekimin mesaisi içinde mi (öğle arası hariç)? Gösterilmeyecek saatler için false. */
@@ -64,6 +90,7 @@ export function insideShift(d: DoctorDay, startMin: number) {
     startMin < d.breakEnd
   )
     return false;
+  if (d.leaves.some((l) => startMin >= l.start && startMin < l.end)) return false;
   return true;
 }
 
@@ -86,6 +113,8 @@ export function checkSlot(opts: {
   doctorId: string;
   clinic: ClinicInfo;
   plan: DoctorPlan | undefined;
+  /** Onaylı izinler (hekime/güne göre burada süzülür) */
+  leaves?: DoctorLeave[];
   chairs: StaffRef[];
   dayAppointments: Appointment[];
   ignoreId?: string;
@@ -93,13 +122,8 @@ export function checkSlot(opts: {
   allowPast?: boolean;
 }): SlotCheck {
   const { dayKey, startMin, durationMin, doctorId, clinic, plan, chairs } = opts;
-  const day = doctorDay(dayKey, clinic, plan);
-  if (!day.working) {
-    return {
-      ok: false,
-      reason: day.reason === 'klinik' ? 'Klinik bu gün kapalı.' : 'Hekim bu gün çalışmıyor.',
-    };
-  }
+  const day = doctorDay(dayKey, clinic, plan, opts.leaves, doctorId);
+  if (!day.working) return { ok: false, reason: closedReason(day)! };
   const endMin = startMin + durationMin;
   if (startMin < day.start)
     return { ok: false, reason: `Hekim ${minutesToTime(day.start)}’da başlıyor.` };
@@ -114,6 +138,13 @@ export function checkSlot(opts: {
     return {
       ok: false,
       reason: `Öğle arasına (${minutesToTime(day.breakStart)}–${minutesToTime(day.breakEnd)}) denk geliyor.`,
+    };
+  }
+  const leave = day.leaves.find((l) => startMin < l.end && endMin > l.start);
+  if (leave) {
+    return {
+      ok: false,
+      reason: `Hekim ${minutesToTime(leave.start)}–${minutesToTime(leave.end)} arası izinli.`,
     };
   }
   if (!opts.allowPast && `${dayKey}T${minutesToTime(startMin)}` < nowLocalDateTime()) {
@@ -144,7 +175,14 @@ export function checkSlot(opts: {
 
 /** Takvimde hekim sütununda gri gösterilecek aralıklar (dakika). */
 export function offBlocks(d: DoctorDay, clinic: ClinicInfo) {
-  if (!d.working) return [{ start: clinic.openMin, end: clinic.closeMin, label: 'Çalışmıyor' }];
+  if (!d.working)
+    return [
+      {
+        start: clinic.openMin,
+        end: clinic.closeMin,
+        label: d.reason === 'izin' ? 'İzinli' : 'Çalışmıyor',
+      },
+    ];
   const out: { start: number; end: number; label: string }[] = [];
   if (d.start > clinic.openMin)
     out.push({
@@ -156,5 +194,10 @@ export function offBlocks(d: DoctorDay, clinic: ClinicInfo) {
     out.push({ start: d.end, end: clinic.closeMin, label: `${minutesToTime(d.end)}’de çıkıyor` });
   if (d.breakStart != null && d.breakEnd != null && d.breakStart >= d.start && d.breakEnd <= d.end)
     out.push({ start: d.breakStart, end: d.breakEnd, label: 'Öğle arası' });
+  for (const l of d.leaves) {
+    const start = Math.max(l.start, d.start);
+    const end = Math.min(l.end, d.end);
+    if (end > start) out.push({ start, end, label: 'İzinli' });
+  }
   return out;
 }

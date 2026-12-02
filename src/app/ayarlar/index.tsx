@@ -265,6 +265,15 @@ export default function SettingsScreen() {
                 title="Hekim Çalışma Planı"
                 subtitle="Hekimlerin çalışma günleri, saatleri ve koltukları"
                 onPress={() => router.push('/ayarlar/hekim-plani')}
+                last={false}
+              />
+            ) : null}
+            {showPlans ? (
+              <SettingRow
+                icon="airplane-outline"
+                title="İzinler ve Kapalı Saatler"
+                subtitle="Hekim izin talepleri, onay ve doğrudan izin girişi"
+                onPress={() => router.push('/izinler')}
                 last={lastClinicRow === 'plans'}
               />
             ) : null}

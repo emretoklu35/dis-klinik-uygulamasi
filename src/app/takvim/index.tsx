@@ -10,6 +10,7 @@ import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
 import { AppointmentCard, AppointmentChip } from '@/features/appointments/components';
 import { DayBoard, type ColumnMode } from '@/features/appointments/day-board';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
+import { useApprovedLeaves } from '@/features/appointments/leaves';
 import type { Appointment } from '@/features/appointments/types';
 import { useClinicSession, type ClinicInfo } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
@@ -139,6 +140,7 @@ function CalendarScreen({ initial }: { initial?: string }) {
   );
   const weekEnd = days[days.length - 1];
   const { data, loading, error, reload } = useAppointmentsRange(weekStart, weekEnd);
+  const { data: leaves } = useApprovedLeaves(weekStart, weekEnd);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Appointment[]>(days.map((d) => [d, []]));
@@ -200,6 +202,7 @@ function CalendarScreen({ initial }: { initial?: string }) {
               chairs={chairs}
               doctors={doctors}
               doctorPlans={doctorPlans}
+              leaves={leaves}
               mode={columnMode}
               clinic={clinic}
               canWrite={canWrite}

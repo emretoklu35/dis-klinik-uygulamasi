@@ -34,7 +34,7 @@ import {
   weekDayShort,
 } from '@/lib/dates';
 
-import { checkSlot, doctorDay, doctorDayLabel, insideShift } from './availability';
+import { checkSlot, closedReason, doctorDay, doctorDayLabel, insideShift } from './availability';
 
 import {
   durationOptions,
@@ -49,6 +49,7 @@ import {
   VISIT_TYPE_ORDER,
 } from './clinic';
 import { useAppointmentsRange } from './hooks';
+import { useApprovedLeaves } from './leaves';
 import type { AppointmentInput, VisitType } from './types';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -318,10 +319,10 @@ export function AppointmentForm({
   // Şeritteki günlerin boş saat sayısı için şerit aralığı (+ seçili gün) birlikte yüklenir.
   const stripStart = stripDays[0] ?? v.date;
   const stripEnd = stripDays[stripDays.length - 1] ?? v.date;
-  const { data: appointments } = useAppointmentsRange(
-    v.date < stripStart ? v.date : stripStart,
-    v.date > stripEnd ? v.date : stripEnd,
-  );
+  const rangeFrom = v.date < stripStart ? v.date : stripStart;
+  const rangeTo = v.date > stripEnd ? v.date : stripEnd;
+  const { data: appointments } = useAppointmentsRange(rangeFrom, rangeTo);
+  const { data: leaves } = useApprovedLeaves(rangeFrom, rangeTo);
   const today = todayKey();
 
   const plan = doctorPlans[v.doctorMemberId];
@@ -356,6 +357,7 @@ export function AppointmentForm({
       doctorId,
       clinic,
       plan: doctorPlans[doctorId],
+      leaves,
       chairs,
       dayAppointments: appointments,
       ignoreId: editingId,
@@ -365,15 +367,15 @@ export function AppointmentForm({
 
   // Şerit: her gün için hekimin durumu ve boş saat sayısı
   const stripInfo = stripDays.map((d) => {
-    const day = doctorDay(d, clinic, plan);
+    const day = doctorDay(d, clinic, plan, leaves, v.doctorMemberId);
     const free = day.working
       ? slots.filter((t) => insideShift(day, timeToMinutes(t)) && check(d, t).ok).length
       : 0;
-    return { key: d, working: day.working, free };
+    return { key: d, working: day.working, onLeave: !day.working && day.reason === 'izin', free };
   });
 
   // Seçili gün: yalnızca hekimin mesaisindeki saatler gösterilir
-  const day = doctorDay(v.date, clinic, plan);
+  const day = doctorDay(v.date, clinic, plan, leaves, v.doctorMemberId);
   const visibleSlots = slots
     .filter((t) => insideShift(day, timeToMinutes(t)))
     .map((t) => ({ time: t, result: check(v.date, t) }));
@@ -381,8 +383,12 @@ export function AppointmentForm({
   const selected = v.time ? check(v.date, v.time) : null;
   const selectedProblem = selected && !selected.ok ? selected.reason : undefined;
   const firstWorkingDay =
-    stripDays.find((d) => d > v.date && doctorDay(d, clinic, plan).working) ??
-    stripDays.find((d) => d !== v.date && doctorDay(d, clinic, plan).working);
+    stripDays.find(
+      (d) => d > v.date && doctorDay(d, clinic, plan, leaves, v.doctorMemberId).working,
+    ) ??
+    stripDays.find(
+      (d) => d !== v.date && doctorDay(d, clinic, plan, leaves, v.doctorMemberId).working,
+    );
   const dayName = (key: string) => (key === today ? 'Bugün' : formatDayShort(key));
 
   const submit = async () => {
@@ -390,8 +396,7 @@ export function AppointmentForm({
     if (!v.patient && !v.noPatient)
       e.patient = 'Hasta seçin ya da “Hasta seçmeden devam et”e basın.';
     if (!v.doctorMemberId) e.doctor = 'Hekim seçin.';
-    else if (!day.working)
-      e.date = day.reason === 'klinik' ? 'Klinik bu gün kapalı.' : 'Hekim bu gün çalışmıyor.';
+    else if (!day.working) e.date = closedReason(day)!;
     if (!v.time) e.time = 'Saat seçin.';
     else if (selectedProblem && !e.date) e.time = selectedProblem;
     setErrors(e);
@@ -617,7 +622,13 @@ export function AppointmentForm({
               <View style={styles.days}>
                 {stripInfo.map((d) => {
                   const on = v.date === d.key;
-                  const sub = !d.working ? 'Çalışmıyor' : d.free > 0 ? `${d.free} boş` : 'Dolu';
+                  const sub = d.onLeave
+                    ? 'İzinli'
+                    : !d.working
+                      ? 'Çalışmıyor'
+                      : d.free > 0
+                        ? `${d.free} boş`
+                        : 'Dolu';
                   return (
                     <Pressable
                       key={d.key}
@@ -709,18 +720,15 @@ export function AppointmentForm({
                 </>
               ) : (
                 <View style={styles.offBox}>
-                  <Text style={styles.offTitle}>
-                    {day.reason === 'klinik'
-                      ? 'Klinik bu gün kapalı.'
-                      : `${doctor?.name ?? 'Hekim'} bu gün çalışmıyor.`}
-                  </Text>
+                  <Text style={styles.offTitle}>{closedReason(day, doctor?.name)}</Text>
                   {firstWorkingDay ? (
                     <Pressable
                       onPress={() => pickDate(firstWorkingDay)}
                       accessibilityRole="button"
                       hitSlop={8}>
                       <Text style={styles.link}>
-                        İlk çalıştığı gün: {formatDayLong(firstWorkingDay)}
+                        {firstWorkingDay > v.date ? 'İlk çalıştığı gün' : 'En yakın çalıştığı gün'}:{' '}
+                        {formatDayLong(firstWorkingDay)}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -889,7 +897,7 @@ export function AppointmentForm({
             <SheetOption
               key={d.id}
               label={d.name}
-              sublabel={`${dayName(v.date)}: ${doctorDayLabel(doctorDay(v.date, clinic, doctorPlans[d.id]))}`}
+              sublabel={`${dayName(v.date)}: ${doctorDayLabel(doctorDay(v.date, clinic, doctorPlans[d.id], leaves, d.id))}`}
               left={<Initials name={d.name} size={40} />}
               selected={v.doctorMemberId === d.id}
               onPress={() => {

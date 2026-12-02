@@ -15,6 +15,7 @@ import { toAppError } from '@/lib/db-errors';
 import { supabase, supabaseConfigError } from '@/lib/supabase';
 
 export type ClinicRole = Database['public']['Enums']['clinic_role'];
+type VisitType = Database['public']['Enums']['visit_type'];
 
 /**
  * Yetki adları veritabanındaki role_permissions tablosuyla aynıdır.
@@ -97,6 +98,11 @@ export type ClinicInfo = {
   address?: string;
   phone?: string;
   email?: string;
+  /** Randevu süreleri (Ayarlar → Randevu Süreleri): türe ve işleme göre varsayılan dakika */
+  durations: {
+    byType: Record<VisitType, number>;
+    procedures: { name: string; min: number }[];
+  };
   /** Anamnez kuralları (Ayarlar → Anamnez) */
   anamnez: {
     validMonths: 6 | 12;
@@ -149,11 +155,38 @@ type SessionContextValue = {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+const DEFAULT_TYPE_MIN: Record<VisitType, number> = {
+  muayene: 30,
+  tedavi: 45,
+  kontrol: 15,
+  cerrahi: 90,
+  diger: 30,
+};
+
+/** Veritabanındaki jsonb süre ayarlarını güvenle okur (eksik/bozuk değerde varsayılan). */
+function readDurations(types: unknown, procedures: unknown): ClinicInfo['durations'] {
+  const t = (types && typeof types === 'object' ? types : {}) as Record<string, unknown>;
+  const byType = { ...DEFAULT_TYPE_MIN };
+  for (const k of Object.keys(byType) as VisitType[]) {
+    if (typeof t[k] === 'number') byType[k] = t[k] as number;
+  }
+  const list = Array.isArray(procedures) ? procedures : [];
+  return {
+    byType,
+    procedures: list
+      .filter(
+        (p): p is { name: string; min: number } =>
+          !!p && typeof p.name === 'string' && typeof p.min === 'number',
+      )
+      .map((p) => ({ name: p.name, min: p.min })),
+  };
+}
+
 async function loadClinicSession(userId: string, email: string): Promise<SessionState> {
   const { data: members, error } = await supabase
     .from('clinic_members')
     .select(
-      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds), member_roles(role)',
+      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds, visit_durations, procedure_durations), member_roles(role)',
     )
     .eq('user_id', userId)
     .eq('status', 'aktif');
@@ -210,6 +243,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       address: c.address ?? undefined,
       phone: c.phone ?? undefined,
       email: c.email ?? undefined,
+      durations: readDurations(c.visit_durations, c.procedure_durations),
       anamnez: {
         validMonths: c.anamnez_valid_months === 6 ? 6 : 12,
         askEach: c.anamnez_ask_each,

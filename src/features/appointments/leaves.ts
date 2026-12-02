@@ -131,19 +131,24 @@ export function appointmentHitsLeave(
 // ----------------------------------------------------------------------------
 
 /** Tarih aralığına denk gelen onaylı izinler (randevu formu ve takvim) */
+export async function fetchApprovedLeaves(clinicId: string, fromKey: string, toKey: string) {
+  const { data, error } = await supabase
+    .from('doctor_leaves')
+    .select(COLUMNS)
+    .eq('clinic_id', clinicId)
+    .eq('status', 'onaylandi')
+    .lte('first_day', toKey)
+    .gte('last_day', fromKey);
+  if (error) throw toAppError(error, 'İzinler yüklenemedi.');
+  return (data ?? []).map(toLeave);
+}
+
 export function useApprovedLeaves(fromKey: string, toKey: string) {
   const { clinic } = useClinicSession();
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('doctor_leaves')
-      .select(COLUMNS)
-      .eq('clinic_id', clinic.id)
-      .eq('status', 'onaylandi')
-      .lte('first_day', toKey)
-      .gte('last_day', fromKey);
-    if (error) throw toAppError(error, 'İzinler yüklenemedi.');
-    return (data ?? []).map(toLeave);
-  }, [clinic.id, fromKey, toKey]);
+  const load = useCallback(
+    () => fetchApprovedLeaves(clinic.id, fromKey, toKey),
+    [clinic.id, fromKey, toKey],
+  );
   return useFocusLoad<DoctorLeave[]>(load, [], 'İzinler yüklenemedi.');
 }
 

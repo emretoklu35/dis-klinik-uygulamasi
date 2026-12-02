@@ -274,6 +274,15 @@ export default function SettingsScreen() {
                 title="İzinler ve Kapalı Saatler"
                 subtitle="Hekim izin talepleri, onay ve doğrudan izin girişi"
                 onPress={() => router.push('/izinler')}
+                last={false}
+              />
+            ) : null}
+            {showPlans ? (
+              <SettingRow
+                icon="hourglass-outline"
+                title="Randevu Süreleri"
+                subtitle="Randevu türüne ve işleme göre varsayılan süre"
+                onPress={() => router.push('/ayarlar/randevu-sureleri')}
                 last={lastClinicRow === 'plans'}
               />
             ) : null}

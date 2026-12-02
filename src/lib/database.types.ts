@@ -321,14 +321,14 @@ isOneToOne: false
                   ]
                 },"clinics": {
                   Row: {
-                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"slot_minutes": number,"timezone": string,"working_days": (number)[]
+                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Update: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Relationships: [
                     
@@ -1707,6 +1707,9 @@ isOneToOne: false
                            },
 "set_anamnez_settings":
 { Args: { "p_ask_each": boolean,"p_block": boolean,"p_clinic": string,"p_kinds": (Database["public"]['Enums']["treatment_kind"])[],"p_major_check": boolean,"p_months": number }; Returns: undefined
+                           },
+"set_appointment_durations":
+{ Args: { "p_clinic": string,"p_procedures": Json,"p_types": Json }; Returns: undefined
                            },
 "set_appointment_flow":
 { Args: { "p_appointment": string,"p_stage": string }; Returns: undefined

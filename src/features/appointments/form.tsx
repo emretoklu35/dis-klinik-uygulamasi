@@ -22,6 +22,7 @@ import {
 } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import {
+  addDays,
   formatDateInput,
   formatDayLong,
   formatDayShort,
@@ -42,14 +43,15 @@ import {
   nextWorkingDay,
   nextWorkingDays,
   NO_PATIENT_LABEL,
-  procedureSuggestions,
   timeSlots,
   visitTypeColors,
   visitTypeLabels,
   VISIT_TYPE_ORDER,
 } from './clinic';
+import { procedureDuration, typeDuration } from './durations';
 import { useAppointmentsRange } from './hooks';
-import { useApprovedLeaves } from './leaves';
+import { fetchApprovedLeaves, useApprovedLeaves } from './leaves';
+import { appointmentRepository } from './repository';
 import type { AppointmentInput, VisitType } from './types';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -78,13 +80,15 @@ export function emptyAppointmentForm(
 ): AppointmentFormValues {
   // Formu açan kişi hekimse varsayılan hekim kendisi olsun.
   const me = ctx.doctors.find((d) => d.id === ctx.member.id);
+  const visitType = overrides.visitType ?? 'muayene';
   return {
     patient: null,
     noPatient: false,
     date: nextWorkingDay(todayKey(), ctx.clinic),
     time: null,
-    durationMin: 30,
-    visitType: 'muayene',
+    // Süre türün varsayılanından gelir (Ayarlar → Randevu Süreleri)
+    durationMin: typeDuration(ctx.clinic.durations, visitType) ?? 30,
+    visitType,
     doctorMemberId: (me ?? ctx.doctors[0])?.id ?? '',
     chairId: '',
     deskNote: '',
@@ -97,10 +101,12 @@ export function emptyAppointmentForm(
 type Errors = Partial<Record<'patient' | 'date' | 'time' | 'doctor' | 'form', string>>;
 type Sheet = 'patient' | 'doctor' | 'chair' | 'date' | 'type' | null;
 
-const MIN_DURATION = 15;
+const MIN_DURATION = 10;
 const MAX_DURATION = 240;
 /** Tarih şeridindeki gün sayısı */
 const STRIP_DAYS = 6;
+/** "İlk boş saat" bu kadar gün ileriye bakar */
+const SEARCH_DAYS = 42;
 
 /** Uygunluk gerekçesinin saat düğmesi altındaki kısa hali */
 function shortReason(reason: string) {
@@ -338,6 +344,88 @@ export function AppointmentForm({
     set('durationMin', clamped);
     setDurationText(String(clamped));
   };
+  // Süre: önce yazılan işlemin süresi (hekim), yoksa randevu türünün süresi
+  const procMin = isClinician ? procedureDuration(clinic.durations, v.procedure) : undefined;
+  const suggestedMin = procMin ?? typeDuration(clinic.durations, v.visitType);
+  const suggestedFrom = procMin ? v.procedure.trim() : visitTypeLabels[v.visitType];
+  const pickType = (t: VisitType) => {
+    set('visitType', t);
+    if (!procMin) setDuration(typeDuration(clinic.durations, t));
+  };
+  const pickProcedure = (text: string) => {
+    set('procedure', text);
+    const m = procedureDuration(clinic.durations, text);
+    if (m) setDuration(m);
+  };
+  const procedureChips = clinic.durations.procedures;
+
+  // "İlk boş saat": hekimin planı, izinleri, randevuları ve koltuklara göre en yakın uygun saat
+  const [finding, setFinding] = useState(false);
+  const [found, setFound] = useState<{
+    text: string;
+    error?: boolean;
+    date?: string;
+    time?: string;
+  } | null>(null);
+  // Bulunan saat hâlâ seçiliyse "Sonraki boş saat" ondan sonrasını arar
+  const foundActive = !!found && !found.error && found.date === v.date && found.time === v.time;
+  const findFree = async (after?: { date: string; time: string }) => {
+    if (!v.doctorMemberId) {
+      setErrors((e) => ({ ...e, doctor: 'Önce hekim seçin.' }));
+      return;
+    }
+    setFinding(true);
+    setFound(null);
+    try {
+      const from = after?.date ?? today;
+      const to = addDays(from, SEARCH_DAYS);
+      const [appts, lvs] = await Promise.all([
+        appointmentRepository.listRange(clinic.id, from, to),
+        fetchApprovedLeaves(clinic.id, from, to),
+      ]);
+      for (let i = 0; i <= SEARCH_DAYS; i++) {
+        const d = addDays(from, i);
+        const dd = doctorDay(d, clinic, plan, lvs, v.doctorMemberId);
+        if (!dd.working) continue;
+        for (const t of slots) {
+          if (after && d === after.date && t <= after.time) continue;
+          if (!insideShift(dd, timeToMinutes(t))) continue;
+          const r = checkSlot({
+            dayKey: d,
+            startMin: timeToMinutes(t),
+            durationMin: v.durationMin,
+            doctorId: v.doctorMemberId,
+            clinic,
+            plan,
+            leaves: lvs,
+            chairs,
+            dayAppointments: appts,
+            ignoreId: editingId,
+            preferredChairId: null,
+          });
+          if (!r.ok) continue;
+          setV((prev) => ({ ...prev, date: d, time: t, chairId: '' }));
+          setDateText(formatDateInput(d));
+          setErrors((e) => ({ ...e, date: undefined, time: undefined, form: undefined }));
+          setFound({
+            date: d,
+            time: t,
+            text: `${d === today ? 'Bugün' : formatDayLong(d)} ${t} · ${doctor?.name ?? ''} · ${chairName(r.chairId) ?? ''}`,
+          });
+          return;
+        }
+      }
+      setFound({
+        text: `${doctor?.name ?? 'Hekim'} için önümüzdeki ${SEARCH_DAYS} günde ${v.durationMin} dakikalık boş saat bulunamadı.`,
+        error: true,
+      });
+    } catch (e) {
+      setFound({ text: e instanceof Error ? e.message : 'Boş saat aranamadı.', error: true });
+    } finally {
+      setFinding(false);
+    }
+  };
+
   // Hekim ya da gün değişince saat ve elle seçilen koltuk sıfırlanır.
   const pickDoctor = (id: string) => {
     setV((prev) => ({ ...prev, doctorMemberId: id, time: null, chairId: '' }));
@@ -567,6 +655,19 @@ export function AppointmentForm({
               ) : null}
             </View>
 
+            {/* -------------------------- Tür -------------------------- */}
+            <View style={styles.field}>
+              <FieldLabel label="Tür" required />
+              <SelectBox
+                onPress={() => setSheet('type')}
+                accessibilityLabel={`Tür: ${visitTypeLabels[v.visitType]}`}>
+                <View style={[styles.dot, { backgroundColor: visitTypeColors[v.visitType] }]} />
+                <Text style={[styles.boxTitle, { flex: 1 }]}>{visitTypeLabels[v.visitType]}</Text>
+                <Text style={styles.boxSub}>{typeDuration(clinic.durations, v.visitType)} dk</Text>
+                <Ionicons name="chevron-down" size={20} color={Colors.primary} />
+              </SelectBox>
+            </View>
+
             {/* -------------------------- Süre -------------------------- */}
             <View style={styles.field}>
               <FieldLabel icon="time-outline" label="Süre" />
@@ -614,6 +715,18 @@ export function AppointmentForm({
                   );
                 })}
               </View>
+              {v.durationMin !== suggestedMin ? (
+                <Pressable
+                  onPress={() => setDuration(suggestedMin)}
+                  accessibilityRole="button"
+                  hitSlop={8}>
+                  <Text style={styles.link}>
+                    {suggestedFrom} için önerilen {suggestedMin} dk · Uygula
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.hint}>{suggestedFrom} için önerilen süre.</Text>
+              )}
             </View>
 
             {/* -------------------------- Tarih -------------------------- */}
@@ -674,7 +787,38 @@ export function AppointmentForm({
 
             {/* -------------------------- Saat -------------------------- */}
             <View style={styles.field}>
-              <FieldLabel icon="time-outline" label="Saat" required />
+              <View style={styles.timeHead}>
+                <FieldLabel icon="time-outline" label="Saat" required />
+                <Pressable
+                  onPress={() =>
+                    findFree(foundActive && v.time ? { date: v.date, time: v.time } : undefined)
+                  }
+                  disabled={finding}
+                  accessibilityRole="button"
+                  accessibilityHint="Hekimin planına, izinlerine ve boş koltuklara göre en yakın saati seçer"
+                  style={({ pressed }) => [
+                    styles.findBtn,
+                    (pressed || finding) && { opacity: 0.7 },
+                  ]}>
+                  <Ionicons name="flash-outline" size={16} color={Colors.primary} />
+                  <Text style={styles.findText}>
+                    {finding ? 'Aranıyor…' : foundActive ? 'Sonraki boş saat' : 'İlk boş saat'}
+                  </Text>
+                </Pressable>
+              </View>
+              {found && (found.error || foundActive) ? (
+                <View
+                  style={[styles.foundBox, found.error && { backgroundColor: Colors.warningSoft }]}>
+                  <Ionicons
+                    name={found.error ? 'alert-circle-outline' : 'checkmark-circle'}
+                    size={18}
+                    color={found.error ? Colors.warning : Colors.primary}
+                  />
+                  <Text style={styles.foundText}>
+                    {found.error ? found.text : `Önerilen saat: ${found.text}`}
+                  </Text>
+                </View>
+              ) : null}
               {day.working ? (
                 <>
                   <Text style={styles.hint}>
@@ -764,18 +908,6 @@ export function AppointmentForm({
               )
             ) : null}
 
-            {/* -------------------------- Tür -------------------------- */}
-            <View style={styles.field}>
-              <FieldLabel label="Tür" required />
-              <SelectBox
-                onPress={() => setSheet('type')}
-                accessibilityLabel={`Tür: ${visitTypeLabels[v.visitType]}`}>
-                <View style={[styles.dot, { backgroundColor: visitTypeColors[v.visitType] }]} />
-                <Text style={[styles.boxTitle, { flex: 1 }]}>{visitTypeLabels[v.visitType]}</Text>
-                <Ionicons name="chevron-down" size={20} color={Colors.primary} />
-              </SelectBox>
-            </View>
-
             {/* -------------------------- Açıklama -------------------------- */}
             <View style={styles.field}>
               <FieldLabel icon="reorder-three-outline" label="Açıklama" />
@@ -820,18 +952,22 @@ export function AppointmentForm({
               open={openClinical}
               onToggle={() => setOpenClinical((o) => !o)}>
               <View style={styles.chips}>
-                {procedureSuggestions.map((p) => (
+                {procedureChips.map((p) => (
                   <Chip
-                    key={p}
-                    label={p}
-                    selected={v.procedure === p}
-                    onPress={() => set('procedure', p)}
+                    key={p.name}
+                    label={`${p.name} · ${p.min} dk`}
+                    selected={v.procedure === p.name}
+                    onPress={() => pickProcedure(p.name)}
                   />
                 ))}
               </View>
+              <Text style={styles.hint}>
+                İşlem seçince süre kendiliğinden ayarlanır; seçili saat yeni süreye sığmıyorsa uyarı
+                çıkar.
+              </Text>
               <TextInput
                 value={v.procedure}
-                onChangeText={(t) => set('procedure', t)}
+                onChangeText={pickProcedure}
                 placeholder="İşlem (öneriden seçin ya da yazın)"
                 placeholderTextColor={Colors.textMuted}
                 accessibilityLabel="İşlem"
@@ -936,9 +1072,10 @@ export function AppointmentForm({
               key={t}
               label={visitTypeLabels[t]}
               left={<View style={[styles.dot, { backgroundColor: visitTypeColors[t] }]} />}
+              sublabel={`${typeDuration(clinic.durations, t)} dk`}
               selected={v.visitType === t}
               onPress={() => {
-                set('visitType', t);
+                pickType(t);
                 setSheet(null);
               }}
             />
@@ -994,6 +1131,28 @@ export function AppointmentForm({
 const BORDER = '#D3DDD9';
 
 const styles = StyleSheet.create({
+  timeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  findBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primarySoft,
+  },
+  findText: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.primaryDeep },
+  foundBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primarySoft,
+  },
+  foundText: { flex: 1, fontSize: 13, color: Colors.text },
   screen: { flex: 1, backgroundColor: '#F3F5F4' },
   scroll: { padding: Spacing.lg, paddingBottom: Spacing.xxl },
   scrollWide: { padding: Spacing.xxl },

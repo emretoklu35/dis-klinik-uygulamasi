@@ -6,6 +6,7 @@
 import { useCallback } from 'react';
 
 import type { Appointment } from '@/features/appointments/types';
+import { formState } from '@/features/patients/health';
 import { useClinicSession } from '@/features/session/session-context';
 import { addDays, fromClinicLocal, toClinicLocal, todayKey } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
@@ -118,21 +119,30 @@ export type InboxPatient = {
  *  - kvkk: KVKK formu imzalanmamış tüm aktif hastalar (resepsiyon ve yönetim görür);
  *    bugün/yarın gelecek olanlar saatleriyle başta.
  *  - unconfirmed: bugün ve yarın teyit bekleyen randevular.
+ *  - anamnez: bugün gelecek (henüz gelmemiş) hastalardan yazılı anamnez formu hiç olmayan ya da
+ *    süresi (klinik ayarı: 6/12 ay) dolmuş olanlar (resepsiyon ve yönetim görür).
  */
 export function useInboxPatients() {
   const { clinic, can } = useClinicSession();
   const canAppts = can('randevu.oku') && can('hasta.temel.oku');
   const canKvkk = can('kvkk.takip');
   const load = useCallback(async () => {
-    const empty = { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] };
+    const empty = {
+      kvkk: [] as InboxPatient[],
+      unconfirmed: [] as InboxPatient[],
+      anamnez: [] as InboxPatient[],
+    };
     if (!canAppts && !canKvkk) return empty;
+    const today = todayKey();
     const from = fromClinicLocal(`${todayKey()}T00:00`);
     const to = fromClinicLocal(`${addDays(todayKey(), 2)}T00:00`);
     const [appts, missing] = await Promise.all([
-      canAppts
+      canAppts || canKvkk
         ? supabase
             .from('appointments')
-            .select('id, patient_id, starts_at, status, patients(first_name, last_name)')
+            .select(
+              'id, patient_id, starts_at, status, arrived_at, patients(first_name, last_name)',
+            )
             .eq('clinic_id', clinic.id)
             .in('status', ['bekliyor', 'onaylandi'])
             .gte('starts_at', from)
@@ -155,6 +165,8 @@ export function useInboxPatients() {
     const now = Date.now();
     const soon = new Map<string, InboxPatient>();
     const unconfirmed: InboxPatient[] = [];
+    /** Bugün gelecek, henüz gelmemiş hastalar (anamnez kontrolü için) */
+    const arrivingToday = new Map<string, InboxPatient>();
     for (const r of appts?.data ?? []) {
       if (!r.patient_id || !r.patients) continue;
       const item = {
@@ -165,6 +177,38 @@ export function useInboxPatients() {
       };
       if (!soon.has(r.patient_id)) soon.set(r.patient_id, item);
       if (r.status === 'bekliyor' && Date.parse(r.starts_at) >= now) unconfirmed.push(item);
+      if (
+        canKvkk &&
+        !r.arrived_at &&
+        item.start.slice(0, 10) === today &&
+        !arrivingToday.has(r.patient_id)
+      ) {
+        arrivingToday.set(r.patient_id, item);
+      }
+    }
+    let anamnez: InboxPatient[] = [];
+    if (arrivingToday.size > 0) {
+      const { data: med, error: medError } = await supabase
+        .from('patient_medical')
+        .select('patient_id, last_form_at')
+        .in('patient_id', [...arrivingToday.keys()]);
+      if (medError) throw medError;
+      const lastForm = new Map((med ?? []).map((m) => [m.patient_id, m.last_form_at]));
+      for (const p of arrivingToday.values()) {
+        const last = lastForm.get(p.patientId) ?? undefined;
+        const state = formState(last, clinic.anamnez.validMonths, today);
+        if (state === 'guncel') continue;
+        const months = last
+          ? Math.round(
+              (Date.parse(`${today}T12:00:00`) - Date.parse(`${last}T12:00:00`)) / 864e5 / 30.44,
+            )
+          : 0;
+        anamnez.push({
+          ...p,
+          name: state === 'yok' ? `${p.name} · ilk geliş` : `${p.name} · ${months} ay`,
+        });
+      }
+      anamnez = anamnez.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
     }
     const kvkk = (missing?.data ?? [])
       .map(
@@ -180,11 +224,15 @@ export function useInboxPatients() {
               ? 1
               : a.name.localeCompare(b.name, 'tr'),
       );
-    return { kvkk, unconfirmed };
-  }, [clinic.id, canAppts, canKvkk]);
+    return { kvkk, unconfirmed: canAppts ? unconfirmed : [], anamnez };
+  }, [clinic.id, clinic.anamnez.validMonths, canAppts, canKvkk]);
   return useFocusLoad(
     load,
-    { kvkk: [] as InboxPatient[], unconfirmed: [] as InboxPatient[] },
+    {
+      kvkk: [] as InboxPatient[],
+      unconfirmed: [] as InboxPatient[],
+      anamnez: [] as InboxPatient[],
+    },
     'Hasta listesi yüklenemedi.',
   );
 }

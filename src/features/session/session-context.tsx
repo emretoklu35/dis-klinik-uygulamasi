@@ -97,6 +97,14 @@ export type ClinicInfo = {
   address?: string;
   phone?: string;
   email?: string;
+  /** Anamnez kuralları (Ayarlar → Anamnez) */
+  anamnez: {
+    validMonths: 6 | 12;
+    askEach: boolean;
+    majorCheck: boolean;
+    block: boolean;
+    majorKinds: string[];
+  };
 };
 
 export type StaffRef = { id: string; name: string };
@@ -134,7 +142,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
   const { data: members, error } = await supabase
     .from('clinic_members')
     .select(
-      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email), member_roles(role)',
+      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds), member_roles(role)',
     )
     .eq('user_id', userId)
     .eq('status', 'aktif');
@@ -185,6 +193,13 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       address: c.address ?? undefined,
       phone: c.phone ?? undefined,
       email: c.email ?? undefined,
+      anamnez: {
+        validMonths: c.anamnez_valid_months === 6 ? 6 : 12,
+        askEach: c.anamnez_ask_each,
+        majorCheck: c.anamnez_major_check,
+        block: c.anamnez_block,
+        majorKinds: c.anamnez_major_kinds ?? [],
+      },
     },
     member: { id: m.id, name: m.display_name },
     roles,

@@ -321,14 +321,14 @@ isOneToOne: false
                   ]
                 },"clinics": {
                   Row: {
-                    "address": string | null,"close_time": string,"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"slot_minutes": number,"timezone": string,"working_days": (number)[]
+                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"slot_minutes": number,"timezone": string,"working_days": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
                   }
                   Update: {
-                    "address"?: string | null,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"slot_minutes"?: number,"timezone"?: string,"working_days"?: (number)[]
                   }
                   Relationships: [
                     
@@ -350,6 +350,38 @@ isOneToOne: false
       columns: ["clinic_id","member_id"]
 isOneToOne: false
       referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
+                },"health_checks": {
+                  Row: {
+                    "appointment_id": string | null,"changed": boolean,"clinic_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"patient_id": string,"source": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "appointment_id"?: string | null,"changed": boolean,"clinic_id": string,"created_at"?: string,"created_by": string,"id"?: string,"note"?: string | null,"patient_id": string,"source": string
+                  }
+                  Update: {
+                    "appointment_id"?: string | null,"changed"?: boolean,"clinic_id"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"note"?: string | null,"patient_id"?: string,"source"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "health_checks_clinic_id_created_by_fkey"
+      columns: ["clinic_id","created_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "health_checks_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "health_checks_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
       referencedColumns: ["clinic_id","id"]
     }
                   ]
@@ -673,14 +705,14 @@ isOneToOne: false
                   ]
                 },"patient_medical": {
                   Row: {
-                    "allergies": (string)[],"anamnesis": NonNullable<Json>,"approved_at": string | null,"approved_by": string | null,"clinic_id": string,"conditions": (string)[],"entered_at": string | null,"entered_by": string | null,"patient_id": string,"status": string,"updated_at": string
+                    "allergies": (string)[],"anamnesis": NonNullable<Json>,"approved_at": string | null,"approved_by": string | null,"clinic_id": string,"conditions": (string)[],"entered_at": string | null,"entered_by": string | null,"last_form_at": string | null,"patient_id": string,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id": string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"patient_id": string,"status"?: string,"updated_at"?: string
+                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id": string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"last_form_at"?: string | null,"patient_id": string,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id"?: string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"patient_id"?: string,"status"?: string,"updated_at"?: string
+                    "allergies"?: (string)[],"anamnesis"?: NonNullable<Json>,"approved_at"?: string | null,"approved_by"?: string | null,"clinic_id"?: string,"conditions"?: (string)[],"entered_at"?: string | null,"entered_by"?: string | null,"last_form_at"?: string | null,"patient_id"?: string,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1517,6 +1549,9 @@ isOneToOne: false
               "due_date": string,"full_name": string,"last_visit": string,"patient_id": string,"phone": string,"sms_ok": boolean,"whatsapp_ok": boolean
             }[]
                            },
+"record_health_check":
+{ Args: { "p_appointment": string,"p_changed": boolean,"p_note": string,"p_patient": string,"p_source": string }; Returns: string
+                           },
 "remove_planned_treatment":
 { Args: { "p_treatment": string }; Returns: undefined
                            },
@@ -1555,6 +1590,9 @@ isOneToOne: false
                            },
 "set_active_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
+                           },
+"set_anamnez_settings":
+{ Args: { "p_ask_each": boolean,"p_block": boolean,"p_clinic": string,"p_kinds": (Database["public"]['Enums']["treatment_kind"])[],"p_major_check": boolean,"p_months": number }; Returns: undefined
                            },
 "set_appointment_flow":
 { Args: { "p_appointment": string,"p_stage": string }; Returns: undefined

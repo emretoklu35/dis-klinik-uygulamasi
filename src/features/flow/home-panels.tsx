@@ -18,6 +18,7 @@ import { useTasks } from '@/features/tasks/tasks';
 import { todayKey } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
+import { ArrivalHealthSheet } from './arrival-health';
 import {
   flowStage,
   flowStages,
@@ -46,8 +47,9 @@ export function FlowBoard({
   onChanged: () => void;
 }) {
   const router = useRouter();
-  const { can } = useClinicSession();
+  const { can, clinic } = useClinicSession();
   const [busy, setBusy] = useState<string | null>(null);
+  const [arriving, setArriving] = useState<Appointment | null>(null);
   const [flash, setFlash] = useState<{ text: string; undoId?: string; error?: boolean } | null>(
     null,
   );
@@ -78,6 +80,28 @@ export function FlowBoard({
     } finally {
       setBusy(null);
     }
+  };
+
+  /** "Geldi": sağlık teyidi açıksa önce pencere, değilse doğrudan bekleme salonu */
+  const onAdvance = (a: Appointment) => {
+    if (
+      flowStage(a) === 'gelecek' &&
+      a.patientId &&
+      can('saglik.detay.yaz') &&
+      clinic.anamnez.askEach
+    ) {
+      setFlash(null);
+      setArriving(a);
+      return;
+    }
+    advance(a);
+  };
+
+  const arrivalDone = () => {
+    const a = arriving!;
+    setArriving(null);
+    setFlash({ text: `${a.patientName} → bekleme salonu`, undoId: a.id });
+    onChanged();
   };
 
   const undo = async (id: string) => {
@@ -204,7 +228,7 @@ export function FlowBoard({
                     ) : null}
                     {canMove && next ? (
                       <Pressable
-                        onPress={() => advance(a)}
+                        onPress={() => onAdvance(a)}
                         disabled={busy === a.id}
                         accessibilityRole="button"
                         accessibilityLabel={`${a.patientName}: ${next.label}`}
@@ -233,6 +257,13 @@ export function FlowBoard({
           );
         })}
       </View>
+      {arriving ? (
+        <ArrivalHealthSheet
+          appointment={arriving}
+          onClose={() => setArriving(null)}
+          onDone={arrivalDone}
+        />
+      ) : null}
     </View>
   );
 }
@@ -329,6 +360,16 @@ export function WorkInbox() {
     cta: 'Listeyi aç',
     href: { pathname: '/hastalar', params: { gorunum: 'kvkk' } },
     people: people.kvkk,
+  });
+  add(can('kvkk.takip') ? people.anamnez.length : 0, {
+    key: 'anamnez-eksik',
+    icon: 'medkit-outline',
+    tone: 'warning',
+    title: (n) => `Bugün gelecek ${n} hastanın anamnezi eksik ya da eski`,
+    sub: 'Hasta gelince “Geldi” penceresi hatırlatır',
+    cta: 'Hastalar',
+    href: '/hastalar',
+    people: people.anamnez,
   });
   add(data.requests, {
     key: 'talep',

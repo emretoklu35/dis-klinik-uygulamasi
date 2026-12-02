@@ -181,6 +181,7 @@ type QuickKey =
   | 'aktivite'
   | 'stok'
   | 'mesai'
+  | 'izin'
   | 'ayarlar';
 
 type QuickActionDef = {
@@ -304,6 +305,13 @@ const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
     permission: 'mesai.kendi',
     ...P,
   },
+  izin: {
+    icon: 'airplane-outline',
+    label: 'İzinler',
+    href: '/izinler',
+    permission: 'randevu.oku',
+    ...P,
+  },
   ayarlar: {
     icon: 'settings-outline',
     label: 'Ayarlar',
@@ -320,13 +328,16 @@ const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
 const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
   {
     role: 'sahip',
-    keys: ['takip', 'raporlar', 'kasa', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
   },
   {
     role: 'yonetici',
-    keys: ['takip', 'raporlar', 'kasa', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
   },
-  { role: 'hekim', keys: ['takvimim', 'hastalar', 'gorevVer', 'performans', 'stok', 'mesai'] },
+  {
+    role: 'hekim',
+    keys: ['takvimim', 'hastalar', 'gorevVer', 'performans', 'izin', 'stok', 'mesai'],
+  },
   {
     role: 'resepsiyonist',
     keys: ['yeniRandevu', 'yeniHasta', 'aranacaklar', 'online', 'kasa', 'mesai'],

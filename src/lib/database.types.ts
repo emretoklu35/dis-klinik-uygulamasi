@@ -379,6 +379,44 @@ isOneToOne: false
       referencedColumns: ["member_id"]
     }
                   ]
+                },"doctor_leaves": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"ends": string | null,"first_day": string,"id": string,"last_day": string,"member_id": string,"note": string | null,"reason": string,"requested_by": string,"starts": string | null,"status": Database["public"]['Enums']["leave_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day": string,"id"?: string,"last_day": string,"member_id": string,"note"?: string | null,"reason": string,"requested_by": string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day"?: string,"id"?: string,"last_day"?: string,"member_id"?: string,"note"?: string | null,"reason"?: string,"requested_by"?: string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "doctor_leaves_clinic_id_decided_by_fkey"
+      columns: ["clinic_id","decided_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_requested_by_fkey"
+      columns: ["clinic_id","requested_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"doctor_plans": {
                   Row: {
                     "break_end": string | null,"break_start": string | null,"clinic_id": string,"default_chair_id": string | null,"member_id": string,"updated_at": string,"updated_by": string | null
@@ -1564,6 +1602,12 @@ isOneToOne: false
               "done_at": string,"done_by_name": string,"freq": string,"grp": string,"is_mine": boolean,"lot": string,"needs_result": boolean,"note": string,"result": string,"role": Database["public"]['Enums']["clinic_role"],"routine_id": string,"title": string
             }[]
                            },
+"decide_doctor_leave":
+{ Args: { "p_approve": boolean,"p_leave": string,"p_note": string }; Returns: undefined
+                           },
+"delete_doctor_leave":
+{ Args: { "p_leave": string }; Returns: undefined
+                           },
 "delete_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
                            },
@@ -1649,6 +1693,9 @@ isOneToOne: false
               "doctor_member_id": string,"doctor_name": string,"done_amount": number,"done_items": number,"kinds": (Database["public"]['Enums']["treatment_kind"])[],"last_done_at": string,"locked": boolean,"next_appointment": string,"patient_id": string,"patient_name": string,"patient_phone": string,"plan_created_at": string,"plan_id": string,"plan_title": string,"started_items": number,"total_amount": number,"total_items": number
             }[]
                            },
+"request_doctor_leave":
+{ Args: { "p_clinic": string,"p_ends": string,"p_first": string,"p_last": string,"p_member": string,"p_note": string,"p_reason": string,"p_starts": string }; Returns: string
+                           },
 "revoke_device":
 { Args: { "p_member": string }; Returns: undefined
                            },
@@ -1708,7 +1755,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "appointment_status": "bekliyor"|"onaylandi"|"tamamlandi"|"gelmedi"|"iptal","clinic_role": "sahip"|"yonetici"|"hekim"|"resepsiyonist"|"asistan"|"ekran"|"muhasebe","gender": "kadin"|"erkek"|"belirtilmedi","media_review_status": "inceleme_bekliyor"|"onaylandi"|"tekrar_istendi","member_status": "aktif"|"pasif","note_kind": "klinik"|"randevu"|"odeme","payment_method": "nakit"|"kredi_karti"|"havale"|"diger","radiograph_kind": "panoramik"|"periapikal"|"bitewing"|"sefalometrik"|"diger"|"agiz_ici_fotograf","radiograph_purpose": "tedavi_oncesi"|"tedavi_sonrasi"|"kontrol"|"teshis","stock_category": "sarf"|"anestezik"|"dolgu"|"implant"|"frez_alet"|"sterilizasyon"|"ortodonti"|"diger","stock_movement_kind": "giris"|"kullanim"|"sayim"|"fire","task_priority": "yuksek"|"normal","treatment_kind": "muayene"|"rontgen"|"temizlik"|"dolgu"|"kanal"|"cekim"|"implant"|"kron_kopru"|"protez"|"dis_eti"|"ortodonti"|"beyazlatma"|"cerrahi"|"diger","treatment_status": "planlandi"|"devam"|"tamamlandi","visit_type": "muayene"|"tedavi"|"kontrol"|"cerrahi"|"diger"
+            "appointment_status": "bekliyor"|"onaylandi"|"tamamlandi"|"gelmedi"|"iptal","clinic_role": "sahip"|"yonetici"|"hekim"|"resepsiyonist"|"asistan"|"ekran"|"muhasebe","gender": "kadin"|"erkek"|"belirtilmedi","leave_status": "bekliyor"|"onaylandi"|"reddedildi","media_review_status": "inceleme_bekliyor"|"onaylandi"|"tekrar_istendi","member_status": "aktif"|"pasif","note_kind": "klinik"|"randevu"|"odeme","payment_method": "nakit"|"kredi_karti"|"havale"|"diger","radiograph_kind": "panoramik"|"periapikal"|"bitewing"|"sefalometrik"|"diger"|"agiz_ici_fotograf","radiograph_purpose": "tedavi_oncesi"|"tedavi_sonrasi"|"kontrol"|"teshis","stock_category": "sarf"|"anestezik"|"dolgu"|"implant"|"frez_alet"|"sterilizasyon"|"ortodonti"|"diger","stock_movement_kind": "giris"|"kullanim"|"sayim"|"fire","task_priority": "yuksek"|"normal","treatment_kind": "muayene"|"rontgen"|"temizlik"|"dolgu"|"kanal"|"cekim"|"implant"|"kron_kopru"|"protez"|"dis_eti"|"ortodonti"|"beyazlatma"|"cerrahi"|"diger","treatment_status": "planlandi"|"devam"|"tamamlandi","visit_type": "muayene"|"tedavi"|"kontrol"|"cerrahi"|"diger"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1828,7 +1875,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "appointment_status": ["bekliyor", "onaylandi", "tamamlandi", "gelmedi", "iptal"],"clinic_role": ["sahip", "yonetici", "hekim", "resepsiyonist", "asistan", "ekran", "muhasebe"],"gender": ["kadin", "erkek", "belirtilmedi"],"media_review_status": ["inceleme_bekliyor", "onaylandi", "tekrar_istendi"],"member_status": ["aktif", "pasif"],"note_kind": ["klinik", "randevu", "odeme"],"payment_method": ["nakit", "kredi_karti", "havale", "diger"],"radiograph_kind": ["panoramik", "periapikal", "bitewing", "sefalometrik", "diger", "agiz_ici_fotograf"],"radiograph_purpose": ["tedavi_oncesi", "tedavi_sonrasi", "kontrol", "teshis"],"stock_category": ["sarf", "anestezik", "dolgu", "implant", "frez_alet", "sterilizasyon", "ortodonti", "diger"],"stock_movement_kind": ["giris", "kullanim", "sayim", "fire"],"task_priority": ["yuksek", "normal"],"treatment_kind": ["muayene", "rontgen", "temizlik", "dolgu", "kanal", "cekim", "implant", "kron_kopru", "protez", "dis_eti", "ortodonti", "beyazlatma", "cerrahi", "diger"],"treatment_status": ["planlandi", "devam", "tamamlandi"],"visit_type": ["muayene", "tedavi", "kontrol", "cerrahi", "diger"]
+            "appointment_status": ["bekliyor", "onaylandi", "tamamlandi", "gelmedi", "iptal"],"clinic_role": ["sahip", "yonetici", "hekim", "resepsiyonist", "asistan", "ekran", "muhasebe"],"gender": ["kadin", "erkek", "belirtilmedi"],"leave_status": ["bekliyor", "onaylandi", "reddedildi"],"media_review_status": ["inceleme_bekliyor", "onaylandi", "tekrar_istendi"],"member_status": ["aktif", "pasif"],"note_kind": ["klinik", "randevu", "odeme"],"payment_method": ["nakit", "kredi_karti", "havale", "diger"],"radiograph_kind": ["panoramik", "periapikal", "bitewing", "sefalometrik", "diger", "agiz_ici_fotograf"],"radiograph_purpose": ["tedavi_oncesi", "tedavi_sonrasi", "kontrol", "teshis"],"stock_category": ["sarf", "anestezik", "dolgu", "implant", "frez_alet", "sterilizasyon", "ortodonti", "diger"],"stock_movement_kind": ["giris", "kullanim", "sayim", "fire"],"task_priority": ["yuksek", "normal"],"treatment_kind": ["muayene", "rontgen", "temizlik", "dolgu", "kanal", "cekim", "implant", "kron_kopru", "protez", "dis_eti", "ortodonti", "beyazlatma", "cerrahi", "diger"],"treatment_status": ["planlandi", "devam", "tamamlandi"],"visit_type": ["muayene", "tedavi", "kontrol", "cerrahi", "diger"]
           }
         }
 } as const

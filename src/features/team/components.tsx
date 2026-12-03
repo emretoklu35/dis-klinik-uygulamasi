@@ -2,7 +2,6 @@
  * Ekip ekranının parçaları: rehber kartları, doğum günleri, Profilim, kişi kartı, kim ne görür.
  */
 
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -16,7 +15,7 @@ import {
   accessLabels,
   accessOf,
   CAPABILITIES,
-  daysInMonth,
+  ageOn,
   initialsOf,
   monthNames,
   teamRepository,
@@ -73,7 +72,7 @@ export function rolesLabel(roles: ClinicRole[]) {
     .join(' · ');
 }
 
-function SwitchRow({
+export function SwitchRow({
   label,
   hint,
   value,
@@ -100,17 +99,6 @@ function SwitchRow({
         trackColor={{ true: Colors.primary, false: Colors.border }}
         thumbColor="#FFFFFF"
       />
-    </View>
-  );
-}
-
-function InfoLine({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.infoLine}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue} selectable>
-        {value}
-      </Text>
     </View>
   );
 }
@@ -208,16 +196,24 @@ export function MyProfileCard({
     setMsg(null);
   };
   const hasMobile = p.mobile.trim().length > 0;
-  const month = p.birthdayMonth ?? Number(todayKey().slice(5, 7));
-  const day = p.birthdayDay ?? 1;
+  const [birthText, setBirthText] = useState(
+    initial.birthDate ? formatDateInput(initial.birthDate) : '',
+  );
+  const birth = birthText.trim() ? parseDateInput(birthText) : '';
 
   const save = async () => {
+    if (birth === null) {
+      setMsg({ ok: false, text: 'Doğum tarihini GG.AA.YYYY biçiminde yazın.' });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
       await teamRepository.saveMine(clinic.id, {
         ...p,
+        birthDate: birth,
         mobileShared: p.mobileShared && hasMobile,
+        birthdayShared: p.birthdayShared && !!birth,
       });
       setMsg({ ok: true, text: 'Kaydedildi.' });
       onSaved();
@@ -227,9 +223,6 @@ export function MyProfileCard({
       setBusy(false);
     }
   };
-
-  const setBirthday = (d: number, m: number) =>
-    set({ birthdayDay: Math.min(d, daysInMonth(m)), birthdayMonth: m });
 
   return (
     <Card title="Profilim">
@@ -271,53 +264,29 @@ export function MyProfileCard({
         hint="Yalnızca yönetim görür."
       />
       <Divider />
+      <TextField
+        label="Doğum tarihi"
+        value={birthText}
+        onChangeText={(t) => {
+          setBirthText(t);
+          setMsg(null);
+        }}
+        placeholder="GG.AA.YYYY"
+        keyboardType="numbers-and-punctuation"
+        maxLength={10}
+        hint="Tamamını yalnızca siz ve yönetim görür. Yıllık izin hakkı yaşa göre de değişir (18 yaş ve altı, 50 yaş ve üstü en az 20 gün)."
+      />
       <SwitchRow
         label="Doğum günüm ekipte görünsün"
-        hint="Yalnızca gün ve ay. İstediğiniz an kapatabilirsiniz."
-        value={p.birthdayShared}
-        onChange={(v) =>
-          set(
-            v
-              ? { birthdayShared: true, birthdayDay: day, birthdayMonth: month }
-              : { birthdayShared: false },
-          )
+        hint={
+          birth
+            ? `Ekip yalnızca ${Number(birth.slice(8, 10))} ${monthNames[Number(birth.slice(5, 7)) - 1]} görür; yaşınız gösterilmez.`
+            : 'Önce doğum tarihinizi yazın.'
         }
+        value={p.birthdayShared && !!birth}
+        onChange={(v) => set({ birthdayShared: v })}
+        disabled={!birth}
       />
-      {p.birthdayShared ? (
-        <View style={{ gap: Spacing.sm }}>
-          <Text style={styles.fieldLabel}>Ay</Text>
-          <View style={styles.chips}>
-            {monthNames.map((name, i) => (
-              <Chip
-                key={name}
-                label={name.slice(0, 3)}
-                selected={month === i + 1}
-                onPress={() => setBirthday(day, i + 1)}
-              />
-            ))}
-          </View>
-          <Text style={styles.fieldLabel}>Gün</Text>
-          <View style={styles.dayStepper}>
-            <Pressable
-              onPress={() => setBirthday(day <= 1 ? daysInMonth(month) : day - 1, month)}
-              accessibilityRole="button"
-              accessibilityLabel="Önceki gün"
-              style={styles.stepBtn}>
-              <Ionicons name="remove" size={18} color={Colors.text} />
-            </Pressable>
-            <Text style={styles.dayValue}>
-              {day} {monthNames[month - 1]}
-            </Text>
-            <Pressable
-              onPress={() => setBirthday(day >= daysInMonth(month) ? 1 : day + 1, month)}
-              accessibilityRole="button"
-              accessibilityLabel="Sonraki gün"
-              style={styles.stepBtn}>
-              <Ionicons name="add" size={18} color={Colors.text} />
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
       <Message msg={msg} />
       <View style={styles.actions}>
         <Button
@@ -426,6 +395,9 @@ export function PersonCard({
   const [startText, setStartText] = useState(
     profile.startedOn ? formatDateInput(profile.startedOn) : '',
   );
+  const [birthText, setBirthText] = useState(
+    profile.birthDate ? formatDateInput(profile.birthDate) : '',
+  );
   const [editingRoles, setEditingRoles] = useState(false);
   const [confirmPassive, setConfirmPassive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -457,8 +429,13 @@ export function PersonCard({
       setMsg({ ok: false, text: 'İşe başlama tarihini GG.AA.YYYY biçiminde yazın.' });
       return;
     }
+    const birth = birthText.trim() ? parseDateInput(birthText) : '';
+    if (birth === null) {
+      setMsg({ ok: false, text: 'Doğum tarihini GG.AA.YYYY biçiminde yazın.' });
+      return;
+    }
     void run(
-      () => teamRepository.saveMember(clinic.id, { ...p, startedOn: started }),
+      () => teamRepository.saveMember(clinic.id, { ...p, startedOn: started, birthDate: birth }),
       'Bilgiler kaydedildi.',
     );
   };
@@ -481,10 +458,7 @@ export function PersonCard({
     );
   };
 
-  const bday =
-    profile.birthdayDay && profile.birthdayMonth
-      ? `${profile.birthdayDay} ${monthNames[profile.birthdayMonth - 1]}${profile.birthdayShared ? ' · ekipte görünüyor' : ' · paylaşılmıyor'}`
-      : 'Girilmemiş';
+  const age = profile.birthDate ? ageOn(profile.birthDate, todayKey()) : null;
 
   return (
     <Card>
@@ -568,7 +542,21 @@ export function PersonCard({
         placeholder="GG.AA.YYYY"
         maxLength={10}
       />
-      <InfoLine label="Doğum günü" value={bday} />
+      <TextField
+        label="Doğum tarihi"
+        value={birthText}
+        onChangeText={(t) => {
+          setBirthText(t);
+          setMsg(null);
+        }}
+        placeholder="GG.AA.YYYY"
+        maxLength={10}
+        hint={
+          age != null
+            ? `${age} yaş · ${profile.birthdayShared ? 'ekip yalnızca gün ve ayı görür' : 'ekipte görünmüyor'}. Yaşı yalnızca kişi ve yönetim görür.`
+            : 'Yıllık izinde yaş kuralı için (18 yaş ve altı, 50 yaş ve üstü en az 20 gün).'
+        }
+      />
       {isDoctor ? (
         <View style={styles.links}>
           <Pressable
@@ -722,24 +710,6 @@ const styles = StyleSheet.create({
   personRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  dayStepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  stepBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surface,
-  },
-  dayValue: {
-    minWidth: 110,
-    textAlign: 'center',
-    fontSize: 15,
-    fontFamily: Fonts.bodySemi,
-    color: Colors.text,
-  },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm },
   actionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   groupTitle: {

@@ -69,8 +69,11 @@ export const monthNames = [
   'Aralık',
 ];
 
-export const daysInMonth = (month: number) =>
-  month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31;
+/** Tam yaş (YYYY-MM-DD) */
+export function ageOn(birth: string, on: string) {
+  const years = Number(on.slice(0, 4)) - Number(birth.slice(0, 4));
+  return on.slice(5) < birth.slice(5) ? years - 1 : years;
+}
 
 export function initialsOf(name: string) {
   const parts = name
@@ -154,8 +157,8 @@ export type MemberProfile = {
   emergency: string;
   /** YYYY-MM-DD ya da boş */
   startedOn: string;
-  birthdayDay: number | null;
-  birthdayMonth: number | null;
+  /** YYYY-MM-DD ya da boş. Tamamını yalnızca kişi ve yönetim görür; ekip gün/ay görür. */
+  birthDate: string;
   birthdayShared: boolean;
 };
 
@@ -167,8 +170,7 @@ export const emptyProfile = (memberId: string): MemberProfile => ({
   mobileShared: false,
   emergency: '',
   startedOn: '',
-  birthdayDay: null,
-  birthdayMonth: null,
+  birthDate: '',
   birthdayShared: false,
 });
 
@@ -180,8 +182,7 @@ type ProfileRow = {
   mobile_shared: boolean;
   emergency_contact: string | null;
   started_on: string | null;
-  birthday_day: number | null;
-  birthday_month: number | null;
+  birth_date: string | null;
   birthday_shared: boolean;
 };
 
@@ -193,8 +194,7 @@ const toProfile = (r: ProfileRow): MemberProfile => ({
   mobileShared: r.mobile_shared,
   emergency: r.emergency_contact ?? '',
   startedOn: r.started_on ?? '',
-  birthdayDay: r.birthday_day,
-  birthdayMonth: r.birthday_month,
+  birthDate: r.birth_date ?? '',
   birthdayShared: r.birthday_shared,
 });
 
@@ -206,7 +206,7 @@ export function useProfiles() {
       await supabase
         .from('member_profiles')
         .select(
-          'member_id, title, work_phone, mobile_phone, mobile_shared, emergency_contact, started_on, birthday_day, birthday_month, birthday_shared',
+          'member_id, title, work_phone, mobile_phone, mobile_shared, emergency_contact, started_on, birth_date, birthday_shared',
         )
         .eq('clinic_id', clinic.id),
       'Profil bilgileri yüklenemedi.',
@@ -370,9 +370,8 @@ export const teamRepository = {
       p_mobile: p.mobile,
       p_mobile_shared: p.mobileShared,
       p_emergency: p.emergency,
-      p_bday_day: p.birthdayDay as number,
-      p_bday_month: p.birthdayMonth as number,
-      p_bday_shared: p.birthdayShared,
+      p_birth_date: (p.birthDate || null) as string,
+      p_bday_shared: p.birthdayShared && !!p.birthDate,
     });
     if (error) throw toAppError(error, 'Profil kaydedilemedi.');
   },
@@ -386,6 +385,7 @@ export const teamRepository = {
       p_mobile: p.mobile,
       p_emergency: p.emergency,
       p_started_on: (p.startedOn || null) as string,
+      p_birth_date: (p.birthDate || null) as string,
     });
     if (error) throw toAppError(error, 'Çalışan bilgileri kaydedilemedi.');
   },

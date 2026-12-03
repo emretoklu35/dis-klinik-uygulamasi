@@ -18,10 +18,10 @@ set local role authenticated;
 -- 1) Asistan kendi profilini kaydeder: cep paylaşılmıyor, doğum günü (bugün) paylaşılıyor
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}';
 select lives_ok($$select save_my_profile('c0000000-0000-4000-8000-000000000001', 'Dahili 120',
-  '0500 000 00 15', false, null, (select d from today_tr), (select m from today_tr), true)$$,
+  '0500 000 00 15', false, null, (select make_date(1992, m, d) from today_tr), true)$$,
   'Çalışan kendi profilini kaydeder');
 select throws_ok($$select save_my_profile('c0000000-0000-4000-8000-000000000001', null, null, false,
-  null, null, null, true)$$, '22023', null, 'Gün/ay seçmeden doğum günü paylaşılamaz');
+  null, null, true)$$, '22023', null, 'Doğum tarihi girmeden doğum günü paylaşılamaz');
 
 -- 2) Resepsiyon rehberde cebi görmez, doğum gününü görür; profil tablosunu okuyamaz
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000004","role":"authenticated"}';
@@ -37,7 +37,7 @@ select is((select count(*)::int from team_directory('c0000000-0000-4000-8000-000
             where member_id = 'b0000000-0000-4000-8000-000000000006'), 0,
   'Mesai ekranı tableti rehberde yok');
 select throws_ok($$select save_member_profile('c0000000-0000-4000-8000-000000000001',
-  'b0000000-0000-4000-8000-000000000005', 'x', null, null, null, null)$$,
+  'b0000000-0000-4000-8000-000000000005', 'x', null, null, null, null, null)$$,
   '42501', null, 'Resepsiyon başkasının bilgisini değiştiremez');
 
 -- 3) Yönetici cebi görür, iş bilgisini kaydeder; paylaşım tercihi değişmez
@@ -46,7 +46,7 @@ select is((select mobile_phone from team_directory('c0000000-0000-4000-8000-0000
             where member_id = 'b0000000-0000-4000-8000-000000000005'), '0500 000 00 15',
   'Yönetim cep telefonunu görür');
 select lives_ok($$select save_member_profile('c0000000-0000-4000-8000-000000000001',
-  'b0000000-0000-4000-8000-000000000005', 'Baş asistan', 'Dahili 120', '0500 000 00 15', null, '2022-02-01')$$,
+  'b0000000-0000-4000-8000-000000000005', 'Baş asistan', 'Dahili 120', '0500 000 00 15', null, '2022-02-01', (select make_date(1992, m, d) from today_tr))$$,
   'Yönetici iş bilgilerini kaydeder');
 
 -- 4) Kutlama

@@ -1,6 +1,7 @@
 /**
- * İzinler: hekim kendi için izin talep eder; sahip/yönetici talepleri onaylar ya da reddeder,
- * talep beklemeden de doğrudan izin girer. Onaylı izinleri randevu veren herkes görür.
+ * Hekim izinleri ve kapalı saatler: hekim kendi için izin talep eder; sahip/yönetici talepleri
+ * onaylar ya da reddeder, talep beklemeden de doğrudan izin girer. Onaylı izinleri randevu veren
+ * herkes görür (türü yalnızca hekim ve yönetim görür). Ekibin yıllık izin bakiyesi Ayarlar › Ekip'te.
  */
 
 import { useState } from 'react';
@@ -12,12 +13,16 @@ import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import {
   appointmentHitsLeave,
+  formatDays,
+  LEAVE_REASONS,
+  leaveHalfLabels,
   leaveRangeLabel,
   leaveReasonLabels,
   leaveRepository,
   leaveStatusLabels,
   useLeaves,
   type DoctorLeave,
+  type LeaveHalf,
   type LeaveReason,
 } from '@/features/appointments/leaves';
 import type { Appointment } from '@/features/appointments/types';
@@ -32,7 +37,7 @@ import {
   todayKey,
 } from '@/lib/dates';
 
-const REASONS: LeaveReason[] = ['izin', 'kongre', 'hastalik', 'diger'];
+type Span = 'gun' | 'yarim' | 'saat';
 const statusTone = { bekliyor: 'warning', onaylandi: 'success', reddedildi: 'danger' } as const;
 
 /** Randevu bu izne denk geliyor mu? (iptal/gelmedi/tamamlanan hariç) */
@@ -69,17 +74,29 @@ function LeaveForm({
   const [doctorId, setDoctorId] = useState(iAmDoctor ? me.id : (doctors[0]?.id ?? ''));
   const [firstText, setFirstText] = useState(formatDateInput(addDays(today, 1)));
   const [lastText, setLastText] = useState(formatDateInput(addDays(today, 1)));
-  const [hourly, setHourly] = useState(false);
+  const [span, setSpan] = useState<Span>('gun');
+  const [half, setHalf] = useState<LeaveHalf>('sabah');
   const [start, setStart] = useState(14 * 60);
   const [end, setEnd] = useState(clinic.closeMin);
   const [picker, setPicker] = useState<'start' | 'end' | null>(null);
-  const [reason, setReason] = useState<LeaveReason>('izin');
+  const [reason, setReason] = useState<LeaveReason>('yillik');
+  const hourly = span === 'saat';
+  // Yarım gün: açılış–gün ortası / gün ortası–kapanış (veritabanıyla aynı yuvarlama)
+  const mid = clinic.openMin + Math.floor((clinic.closeMin - clinic.openMin) / 2 / 30) * 30;
+  const range =
+    span === 'yarim'
+      ? half === 'sabah'
+        ? [clinic.openMin, mid]
+        : [mid, clinic.closeMin]
+      : hourly
+        ? [start, end]
+        : null;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const first = parseDateInput(firstText);
-  const lastParsed = hourly ? first : parseDateInput(lastText);
+  const lastParsed = span !== 'gun' ? first : parseDateInput(lastText);
   const last = lastParsed && first && lastParsed < first ? null : lastParsed;
   const valid = !!first && !!last && first >= today && (!hourly || start < end);
   const { data: appts } = useAppointmentsRange(first ?? today, last ?? first ?? today);
@@ -88,8 +105,10 @@ function LeaveForm({
     memberId: doctorId,
     firstDay: first ?? today,
     lastDay: last ?? first ?? today,
-    start: hourly ? start : null,
-    end: hourly ? end : null,
+    start: range ? range[0] : null,
+    end: range ? range[1] : null,
+    half: span === 'yarim' ? half : null,
+    dayCount: null,
     reason,
     note: null,
     status: 'onaylandi',
@@ -114,12 +133,17 @@ function LeaveForm({
     if (!last) return setError('Bitiş günü geçersiz ya da başlangıçtan önce.');
     if (hourly && start >= end) return setError('Başlangıç saati bitişten önce olmalı.');
     if (!doctorId) return setError('Hekim seçin.');
+    if (hourly && reason === 'yillik')
+      return setError(
+        'Yıllık izin tüm gün ya da yarım gün girilir; saatli izin için başka tür seçin.',
+      );
     setBusy(true);
     try {
       await leaveRepository.request(clinic.id, {
         memberId: doctorId,
         firstDay: first,
         lastDay: last,
+        half: span === 'yarim' ? half : null,
         start: hourly ? start : null,
         end: hourly ? end : null,
         reason,
@@ -165,22 +189,44 @@ function LeaveForm({
       <View style={styles.field}>
         <Text style={styles.label}>Süre</Text>
         <View style={styles.chips}>
-          <Chip label="Tüm gün" selected={!hourly} onPress={() => setHourly(false)} />
-          <Chip label="Saat aralığı" selected={hourly} onPress={() => setHourly(true)} />
+          <Chip label="Tüm gün" selected={span === 'gun'} onPress={() => setSpan('gun')} />
+          <Chip label="Yarım gün" selected={span === 'yarim'} onPress={() => setSpan('yarim')} />
+          <Chip
+            label="Saat aralığı"
+            selected={hourly}
+            onPress={() => {
+              setSpan('saat');
+              if (reason === 'yillik') setReason('kongre');
+            }}
+          />
         </View>
       </View>
 
       <View style={styles.row}>
         <View style={styles.grow}>
           <TextField
-            label={hourly ? 'Gün' : 'İlk gün'}
+            label={span !== 'gun' ? 'Gün' : 'İlk gün'}
             value={firstText}
             onChangeText={setFirstText}
             placeholder="GG.AA.YYYY"
             keyboardType="numbers-and-punctuation"
           />
         </View>
-        {!hourly ? (
+        {span === 'yarim' ? (
+          <View style={[styles.grow, styles.field]}>
+            <Text style={styles.label}>Hangi yarım</Text>
+            <View style={styles.chips}>
+              {(['sabah', 'ogle'] as const).map((h) => (
+                <Chip
+                  key={h}
+                  label={`${leaveHalfLabels[h]} · ${minutesToTime(h === 'sabah' ? clinic.openMin : mid)}–${minutesToTime(h === 'sabah' ? mid : clinic.closeMin)}`}
+                  selected={half === h}
+                  onPress={() => setHalf(h)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : !hourly ? (
           <View style={styles.grow}>
             <TextField
               label="Son gün"
@@ -205,15 +251,21 @@ function LeaveForm({
       <View style={styles.field}>
         <Text style={styles.label}>Neden</Text>
         <View style={styles.chips}>
-          {REASONS.map((r) => (
+          {LEAVE_REASONS.map((r) => (
             <Chip
               key={r}
               label={leaveReasonLabels[r]}
               selected={reason === r}
+              disabled={hourly && r === 'yillik'}
               onPress={() => setReason(r)}
             />
           ))}
         </View>
+        {reason === 'yillik' ? (
+          <Text style={styles.small}>
+            Yıllık izin bakiyeden düşer; Pazar ve resmi tatiller sayılmaz.
+          </Text>
+        ) : null}
       </View>
 
       <TextField
@@ -309,7 +361,10 @@ function PendingRequest({
         <Text style={styles.itemTitle}>
           {doctorName} · {leaveRangeLabel(leave)}
         </Text>
-        <Badge label={leaveReasonLabels[leave.reason]} tone="warning" />
+        <Badge
+          label={`${leaveReasonLabels[leave.reason]}${leave.dayCount ? ` · ${formatDays(leave.dayCount)} gün` : ''}`}
+          tone="warning"
+        />
       </View>
       {leave.note ? <Text style={styles.hint}>“{leave.note}”</Text> : null}
       <Text style={styles.small}>
@@ -424,7 +479,9 @@ export default function LeavesScreen() {
   const isWide = useIsWideLayout();
   const admin = can('klinik.yonet');
   const isDoctor = doctors.some((d) => d.id === member.id);
-  const { data: leaves, loading, error, reload } = useLeaves();
+  const { data: all, loading, error, reload } = useLeaves();
+  // Bu ekran hekim izinleri ve takvim içindir; ekibin diğer izinleri Ayarlar › Ekip › İzinler'de
+  const leaves = all.filter((l) => doctors.some((d) => d.id === l.memberId));
   const [flash, setFlash] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
   const today = todayKey();

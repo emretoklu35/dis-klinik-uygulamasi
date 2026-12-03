@@ -481,10 +481,30 @@ insert into public.doctor_hours (member_id, clinic_id, weekday, starts, ends) va
 
 -- Ekip profilleri (sahte demo verisi). Cep ve doğum günü yalnızca paylaşmayı seçenlerde rehberde görünür.
 insert into public.member_profiles (member_id, clinic_id, title, work_phone, mobile_phone, mobile_shared,
-                                    emergency_contact, started_on, birthday_day, birthday_month, birthday_shared) values
-  ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'Uzm. Dt. · İmplantoloji', 'Dahili 110', '0500 000 00 11', false, null, '2019-03-01', null, null, false),
-  ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'Dt. · Endodonti', 'Dahili 111', '0500 000 00 12', true, 'Demo Yakın · 0500 000 00 91', '2023-09-01', 18, 12, true),
-  ('b0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'Klinik müdürü', 'Dahili 100', '0500 000 00 13', false, null, '2021-01-04', 4, 4, true),
-  ('b0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'Hasta karşılama', 'Dahili 101', '0500 000 00 14', false, null, '2024-06-03', null, null, false),
-  ('b0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'Baş asistan', 'Dahili 120', '0500 000 00 15', true, 'Demo Aile · 0500 000 00 92', '2022-02-01', 2, 12, true),
-  ('b0000000-0000-4000-8000-000000000007', 'c0000000-0000-4000-8000-000000000001', 'Ön muhasebe · Salı ve Perşembe', 'Dahili 130', '0500 000 00 16', false, null, '2025-05-05', null, null, false);
+                                    emergency_contact, started_on, birthday_day, birthday_month, birthday_shared,
+                                    birth_date, leave_tracked, leave_opening_used) values
+  ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'Uzm. Dt. · İmplantoloji', 'Dahili 110', '0500 000 00 11', false, null, '2019-03-01', null, null, false, '1980-10-10', false, 0),
+  ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'Dt. · Endodonti', 'Dahili 111', '0500 000 00 12', true, 'Demo Yakın · 0500 000 00 91', '2023-09-01', 18, 12, true, '1996-12-18', true, 20),
+  ('b0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'Klinik müdürü', 'Dahili 100', '0500 000 00 13', false, null, '2021-01-04', 4, 4, true, '1985-04-04', true, 40),
+  ('b0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'Hasta karşılama', 'Dahili 101', '0500 000 00 14', false, null, '2024-06-03', null, null, false, '2001-09-02', true, 10),
+  ('b0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'Baş asistan', 'Dahili 120', '0500 000 00 15', true, 'Demo Aile · 0500 000 00 92', '2022-02-01', 2, 12, true, '1993-12-02', true, 40),
+  ('b0000000-0000-4000-8000-000000000007', 'c0000000-0000-4000-8000-000000000001', 'Ön muhasebe · Salı ve Perşembe', 'Dahili 130', '0500 000 00 16', false, null, '2025-05-05', null, null, false, '1974-03-08', true, 0);
+
+-- Demo izinler: geçmiş yıllık izinler, yarım gün, bekleyen talepler.
+-- Hekimlere izin konmaz: testler yakın günlere randevu verir.
+insert into public.staff_leaves (clinic_id, member_id, first_day, last_day, starts, ends, half, reason,
+                                 note, status, requested_by, decided_by, decided_at, day_count)
+select 'c0000000-0000-4000-8000-000000000001', v.member::uuid, v.f::date, v.l::date, v.s::time, v.e::time,
+       v.half, v.reason, v.note, v.status::public.leave_status, v.member::uuid,
+       case when v.status <> 'bekliyor' then 'b0000000-0000-4000-8000-000000000003'::uuid end,
+       case when v.status <> 'bekliyor' then v.f::date - 7 + time '10:00' end,
+       case when v.s is not null and v.half is null then 0
+            else private.leave_day_count('c0000000-0000-4000-8000-000000000001', v.f::date, v.l::date, v.half is not null) end
+  from (values
+    ('b0000000-0000-4000-8000-000000000005', '2026-08-10', '2026-08-14', null, null, null, 'yillik', 'Yaz tatili', 'onaylandi'),
+    ('b0000000-0000-4000-8000-000000000005', '2026-11-20', '2026-11-20', '13:30', '18:00', 'ogle', 'yillik', null, 'onaylandi'),
+    ('b0000000-0000-4000-8000-000000000005', '2026-12-17', '2026-12-17', '09:00', '13:30', 'sabah', 'yillik', null, 'bekliyor'),
+    ('b0000000-0000-4000-8000-000000000003', '2026-07-13', '2026-07-24', null, null, null, 'yillik', null, 'onaylandi'),
+    ('b0000000-0000-4000-8000-000000000004', '2026-12-28', '2026-12-31', null, null, null, 'yillik', 'Yılbaşı', 'bekliyor'),
+    ('b0000000-0000-4000-8000-000000000007', '2026-10-06', '2026-10-06', null, null, null, 'mazeret', null, 'onaylandi')
+  ) v(member, f, l, s, e, half, reason, note, status);

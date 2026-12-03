@@ -1,11 +1,16 @@
 /**
  * Ayarlar › Ekip.
  *  - Yönetim (uye.yonet): ekip listesi, kişi kartı (iş bilgileri, roller, pasife alma),
+ *    izinler (onay bekleyenler, bakiyeler, kişinin izin hesabı, aylık çizelge),
  *    "Kim ne görür" tablosu ve kendi profili.
- *  - Diğer çalışanlar: ekip rehberi, bu ayın doğum günleri ve Profilim.
+ *  - Diğer çalışanlar: ekip rehberi, bu ayın doğum günleri, Profilim ve İzinlerim.
  */
 
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+
+import { useLeaves } from '@/features/appointments/leaves';
+import { useHolidays, useLeaveBalances } from '@/features/team/annual-leave';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, CenteredMessage, Grid, gridItem, Screen, Segmented } from '@/components/ui';
@@ -21,14 +26,22 @@ import {
   TeamList,
 } from '@/features/team/components';
 import {
+  BalanceList,
+  LeaveCalendar,
+  MyLeaveCard,
+  PendingLeaves,
+  PersonLeave,
+} from '@/features/team/leave-components';
+import {
   emptyProfile,
   useProfiles,
   useRolePermissions,
   useTeamDirectory,
   type TeamMember,
 } from '@/features/team/team';
+import type { LeaveBalance } from '@/features/team/annual-leave';
 
-type Tab = 'ekip' | 'yetki' | 'profil';
+type Tab = 'ekip' | 'izin' | 'yetki' | 'profil';
 
 function summary(members: TeamMember[]) {
   const active = members.filter((m) => m.status === 'aktif');
@@ -50,12 +63,25 @@ export default function TeamScreen() {
   const admin = can('uye.yonet');
   const team = useTeamDirectory();
   const profiles = useProfiles();
-  const [tab, setTab] = useState<Tab>('ekip');
+  const balances = useLeaveBalances();
+  const { bolum } = useLocalSearchParams<{ bolum?: string }>();
+  const [tab, setTab] = useState<Tab>(bolum === 'izin' ? 'izin' : 'ekip');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const myProfile = profiles.data ? (profiles.data[member.id] ?? emptyProfile(member.id)) : null;
   const myCard = myProfile ? (
-    <MyProfileCard key={member.id} initial={myProfile} onSaved={team.reload} />
+    <MyProfileCard
+      key={member.id}
+      initial={myProfile}
+      onSaved={() => {
+        team.reload();
+        balances.reload();
+      }}
+    />
+  ) : null;
+  const myBalance = balances.data?.find((b) => b.memberId === member.id) ?? null;
+  const myLeave = balances.data ? (
+    <MyLeaveCard balance={myBalance} reload={balances.reload} />
   ) : null;
 
   if (team.error) {
@@ -75,9 +101,10 @@ export default function TeamScreen() {
         <Grid>
           <View style={[gridItem, { gap: Spacing.lg }]}>
             <DirectoryList members={team.data.filter((m) => m.status === 'aktif')} />
+            <BirthdaysThisMonth members={team.data} />
           </View>
           <View style={[gridItem, { gap: Spacing.lg }]}>
-            <BirthdaysThisMonth members={team.data} />
+            {myLeave}
             {myCard}
           </View>
         </Grid>
@@ -108,6 +135,7 @@ export default function TeamScreen() {
         onChange={setTab}
         options={[
           { value: 'ekip', label: 'Ekip' },
+          { value: 'izin', label: 'İzinler' },
           { value: 'yetki', label: 'Kim ne görür' },
           { value: 'profil', label: 'Profilim' },
         ]}
@@ -130,6 +158,7 @@ export default function TeamScreen() {
                 onChanged={() => {
                   team.reload();
                   profiles.reload();
+                  balances.reload();
                 }}
               />
             ) : (
@@ -139,15 +168,86 @@ export default function TeamScreen() {
             )}
           </View>
         </Grid>
+      ) : tab === 'izin' ? (
+        <LeaveAdmin
+          members={team.data}
+          balances={balances.data ?? []}
+          reloadBalances={() => {
+            balances.reload();
+            team.reload();
+          }}
+        />
       ) : tab === 'yetki' ? (
         <RoleMatrix />
       ) : (
-        <View style={{ gap: Spacing.lg }}>
-          {myCard}
-          <BirthdaysThisMonth members={team.data} />
-        </View>
+        <Grid>
+          <View style={[gridItem, { gap: Spacing.lg }]}>
+            {myLeave}
+            <BirthdaysThisMonth members={team.data} />
+          </View>
+          <View style={gridItem}>{myCard}</View>
+        </Grid>
       )}
     </Screen>
+  );
+}
+
+function LeaveAdmin({
+  members,
+  balances,
+  reloadBalances,
+}: {
+  members: TeamMember[];
+  balances: LeaveBalance[];
+  reloadBalances: () => void;
+}) {
+  const leaves = useLeaves();
+  const holidays = useHolidays();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const active = balances.filter((b) => b.active);
+  const selected = active.find((b) => b.memberId === selectedId) ?? active[0] ?? null;
+  const pendingByMember = new Map<string, number>();
+  for (const l of leaves.data) {
+    if (l.status === 'bekliyor') {
+      pendingByMember.set(l.memberId, (pendingByMember.get(l.memberId) ?? 0) + 1);
+    }
+  }
+  const changed = (text?: string) => {
+    if (text) setFlash(text);
+    leaves.reload();
+    reloadBalances();
+    setVersion((v) => v + 1);
+  };
+
+  return (
+    <View style={{ gap: Spacing.lg }}>
+      {flash ? <Text style={styles.flash}>{flash}</Text> : null}
+      <PendingLeaves leaves={leaves.data} members={members} balances={balances} onDone={changed} />
+      <Grid>
+        <View style={gridItem}>
+          <BalanceList
+            balances={balances}
+            pendingByMember={pendingByMember}
+            selectedId={selected?.memberId ?? null}
+            onSelect={setSelectedId}
+          />
+        </View>
+        <View style={[gridItem, { flexBasis: 420 }]}>
+          {selected ? (
+            <PersonLeave
+              // Talep onaylanınca geçmiş ve ayarlar güncel bakiyeyle yeniden açılır
+              key={`${selected.memberId}:${version}`}
+              balance={selected}
+              holidays={holidays.data}
+              onChanged={changed}
+            />
+          ) : null}
+        </View>
+      </Grid>
+      <LeaveCalendar members={members} holidays={holidays.data} version={version} />
+    </View>
   );
 }
 
@@ -159,6 +259,14 @@ function RoleMatrix() {
 
 const styles = StyleSheet.create({
   lead: { fontSize: 14, color: Colors.textSecondary, lineHeight: 20 },
+  flash: {
+    fontSize: 14,
+    color: '#FFFFFF',
+    backgroundColor: Colors.ink,
+    borderRadius: 12,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+  },
   headRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

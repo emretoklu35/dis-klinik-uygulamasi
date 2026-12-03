@@ -411,44 +411,6 @@ isOneToOne: false
       referencedColumns: ["member_id"]
     }
                   ]
-                },"doctor_leaves": {
-                  Row: {
-                    "clinic_id": string,"created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"ends": string | null,"first_day": string,"id": string,"last_day": string,"member_id": string,"note": string | null,"reason": string,"requested_by": string,"starts": string | null,"status": Database["public"]['Enums']["leave_status"]
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "clinic_id": string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day": string,"id"?: string,"last_day": string,"member_id": string,"note"?: string | null,"reason": string,"requested_by": string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
-                  }
-                  Update: {
-                    "clinic_id"?: string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day"?: string,"id"?: string,"last_day"?: string,"member_id"?: string,"note"?: string | null,"reason"?: string,"requested_by"?: string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "doctor_leaves_clinic_id_decided_by_fkey"
-      columns: ["clinic_id","decided_by"]
-isOneToOne: false
-      referencedRelation: "clinic_members"
-      referencedColumns: ["clinic_id","id"]
-    },{
-      foreignKeyName: "doctor_leaves_clinic_id_fkey"
-      columns: ["clinic_id"]
-isOneToOne: false
-      referencedRelation: "clinics"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "doctor_leaves_clinic_id_member_id_fkey"
-      columns: ["clinic_id","member_id"]
-isOneToOne: false
-      referencedRelation: "clinic_members"
-      referencedColumns: ["clinic_id","id"]
-    },{
-      foreignKeyName: "doctor_leaves_clinic_id_requested_by_fkey"
-      columns: ["clinic_id","requested_by"]
-isOneToOne: false
-      referencedRelation: "clinic_members"
-      referencedColumns: ["clinic_id","id"]
-    }
-                  ]
                 },"doctor_plans": {
                   Row: {
                     "break_end": string | null,"break_start": string | null,"clinic_id": string,"default_chair_id": string | null,"member_id": string,"updated_at": string,"updated_by": string | null
@@ -619,14 +581,14 @@ isOneToOne: false
                   ]
                 },"member_profiles": {
                   Row: {
-                    "birthday_day": number | null,"birthday_month": number | null,"birthday_shared": boolean,"clinic_id": string,"emergency_contact": string | null,"member_id": string,"mobile_phone": string | null,"mobile_shared": boolean,"started_on": string | null,"title": string | null,"updated_at": string,"work_phone": string | null
+                    "birth_date": string | null,"birthday_day": number | null,"birthday_month": number | null,"birthday_shared": boolean,"clinic_id": string,"emergency_contact": string | null,"leave_annual_override": number | null,"leave_opening_used": number,"leave_tracked": boolean,"member_id": string,"mobile_phone": string | null,"mobile_shared": boolean,"started_on": string | null,"title": string | null,"updated_at": string,"work_phone": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id": string,"emergency_contact"?: string | null,"member_id": string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
+                    "birth_date"?: string | null,"birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id": string,"emergency_contact"?: string | null,"leave_annual_override"?: number | null,"leave_opening_used"?: number,"leave_tracked"?: boolean,"member_id": string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
                   }
                   Update: {
-                    "birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id"?: string,"emergency_contact"?: string | null,"member_id"?: string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
+                    "birth_date"?: string | null,"birthday_day"?: number | null,"birthday_month"?: number | null,"birthday_shared"?: boolean,"clinic_id"?: string,"emergency_contact"?: string | null,"leave_annual_override"?: number | null,"leave_opening_used"?: number,"leave_tracked"?: boolean,"member_id"?: string,"mobile_phone"?: string | null,"mobile_shared"?: boolean,"started_on"?: string | null,"title"?: string | null,"updated_at"?: string,"work_phone"?: string | null
                   }
                   Relationships: [
                     {
@@ -1109,6 +1071,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"public_holidays": {
+                  Row: {
+                    "day": string,"half": boolean,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"half"?: boolean,"name": string
+                  }
+                  Update: {
+                    "day"?: string,"half"?: boolean,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"radiographs": {
                   Row: {
                     "clinic_id": string,"content_type": string,"created_at": string,"id": string,"invalidated_at": string | null,"kind": Database["public"]['Enums']["radiograph_kind"],"note": string | null,"patient_id": string,"purpose": Database["public"]['Enums']["radiograph_purpose"],"request_id": string | null,"review_note": string | null,"review_status": Database["public"]['Enums']["media_review_status"],"reviewed_at": string | null,"reviewed_by": string | null,"storage_path": string,"taken_on": string,"tooth": string | null,"treatment_id": string | null,"uploaded_by": string | null
@@ -1160,6 +1136,44 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"staff_leaves": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"day_count": number,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"ends": string | null,"first_day": string,"half": string | null,"id": string,"last_day": string,"member_id": string,"note": string | null,"reason": string,"requested_by": string,"starts": string | null,"status": Database["public"]['Enums']["leave_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day": string,"half"?: string | null,"id"?: string,"last_day": string,"member_id": string,"note"?: string | null,"reason": string,"requested_by": string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day"?: string,"half"?: string | null,"id"?: string,"last_day"?: string,"member_id"?: string,"note"?: string | null,"reason"?: string,"requested_by"?: string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "doctor_leaves_clinic_id_decided_by_fkey"
+      columns: ["clinic_id","decided_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "doctor_leaves_clinic_id_requested_by_fkey"
+      columns: ["clinic_id","requested_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
                   ]
                 },"stock_costs": {
                   Row: {
@@ -1660,10 +1674,10 @@ isOneToOne: false
               "done_at": string,"done_by_name": string,"freq": string,"grp": string,"is_mine": boolean,"lot": string,"needs_result": boolean,"note": string,"result": string,"role": Database["public"]['Enums']["clinic_role"],"routine_id": string,"title": string
             }[]
                            },
-"decide_doctor_leave":
+"decide_leave":
 { Args: { "p_approve": boolean,"p_leave": string,"p_note": string }; Returns: undefined
                            },
-"delete_doctor_leave":
+"delete_leave":
 { Args: { "p_leave": string }; Returns: undefined
                            },
 "delete_treatment_plan":
@@ -1684,6 +1698,14 @@ isOneToOne: false
 { Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
               "doctor_member_id": string,"doctor_name": string,"expensed": number,"kind": Database["public"]['Enums']["treatment_kind"],"patient_name": string,"performed_on": string,"procedure": string,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string
             }[]
+                           },
+"leave_balances":
+{ Args: { "p_clinic": string }; Returns: {
+              "age": number,"annual_override": number,"birth_date": string,"display_name": string,"entitled": number,"member_id": string,"next_days": number,"next_on": string,"opening": number,"pending": number,"remaining": number,"started_on": string,"status": Database["public"]['Enums']["member_status"],"tracked": boolean,"unused_old": number,"used": number,"years": Json
+            }[]
+                           },
+"leave_day_count":
+{ Args: { "p_clinic": string,"p_first": string,"p_half": boolean,"p_last": string }; Returns: number
                            },
 "link_visit_materials":
 { Args: { "p_appointment": string,"p_links": Json }; Returns: undefined
@@ -1751,8 +1773,8 @@ isOneToOne: false
               "doctor_member_id": string,"doctor_name": string,"done_amount": number,"done_items": number,"kinds": (Database["public"]['Enums']["treatment_kind"])[],"last_done_at": string,"locked": boolean,"next_appointment": string,"patient_id": string,"patient_name": string,"patient_phone": string,"plan_created_at": string,"plan_id": string,"plan_title": string,"started_items": number,"total_amount": number,"total_items": number
             }[]
                            },
-"request_doctor_leave":
-{ Args: { "p_clinic": string,"p_ends": string,"p_first": string,"p_last": string,"p_member": string,"p_note": string,"p_reason": string,"p_starts": string }; Returns: string
+"request_leave":
+{ Args: { "p_clinic": string,"p_ends": string,"p_first": string,"p_half": string,"p_last": string,"p_member": string,"p_note": string,"p_reason": string,"p_starts": string }; Returns: string
                            },
 "revoke_device":
 { Args: { "p_member": string }; Returns: undefined
@@ -1761,10 +1783,10 @@ isOneToOne: false
 { Args: { "p_break_end": string,"p_break_start": string,"p_clinic": string,"p_default_chair": string,"p_hours": Json,"p_member": string }; Returns: undefined
                            },
 "save_member_profile":
-{ Args: { "p_clinic": string,"p_emergency": string,"p_member": string,"p_mobile": string,"p_started_on": string,"p_title": string,"p_work_phone": string }; Returns: undefined
+{ Args: { "p_birth_date": string,"p_clinic": string,"p_emergency": string,"p_member": string,"p_mobile": string,"p_started_on": string,"p_title": string,"p_work_phone": string }; Returns: undefined
                            },
 "save_my_profile":
-{ Args: { "p_bday_day": number,"p_bday_month": number,"p_bday_shared": boolean,"p_clinic": string,"p_emergency": string,"p_mobile": string,"p_mobile_shared": boolean,"p_work_phone": string }; Returns: undefined
+{ Args: { "p_bday_shared": boolean,"p_birth_date": string,"p_clinic": string,"p_emergency": string,"p_mobile": string,"p_mobile_shared": boolean,"p_work_phone": string }; Returns: undefined
                            },
 "set_active_treatment_plan":
 { Args: { "p_plan": string }; Returns: undefined
@@ -1783,6 +1805,9 @@ isOneToOne: false
                            },
 "set_discount_limit":
 { Args: { "p_clinic": string,"p_pct": number }; Returns: undefined
+                           },
+"set_leave_settings":
+{ Args: { "p_clinic": string,"p_member": string,"p_opening": number,"p_override": number,"p_tracked": boolean }; Returns: undefined
                            },
 "set_message_automation":
 { Args: { "p_clinic": string,"p_enabled": boolean,"p_kind": string }; Returns: undefined
@@ -1804,6 +1829,11 @@ isOneToOne: false
 "team_directory":
 { Args: { "p_clinic": string }; Returns: {
               "birthday_day": number,"birthday_month": number,"display_name": string,"is_me": boolean,"member_id": string,"mobile_phone": string,"roles": (string)[],"status": Database["public"]['Enums']["member_status"],"title": string,"work_phone": string
+            }[]
+                           },
+"team_leaves":
+{ Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
+              "day_count": number,"ends": string,"first_day": string,"half": string,"id": string,"last_day": string,"member_id": string,"reason": string,"starts": string,"status": Database["public"]['Enums']["leave_status"]
             }[]
                            },
 "treatment_summaries":

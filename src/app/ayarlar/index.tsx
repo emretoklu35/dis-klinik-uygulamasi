@@ -274,7 +274,7 @@ export default function SettingsScreen() {
               <SettingRow
                 icon="airplane-outline"
                 title="İzinler ve Kapalı Saatler"
-                subtitle="Hekim izin talepleri, onay ve doğrudan izin girişi"
+                subtitle="Ekibin izin talepleri, onay, bakiyeler ve çizelge"
                 onPress={() => router.push('/izinler')}
                 last={false}
               />

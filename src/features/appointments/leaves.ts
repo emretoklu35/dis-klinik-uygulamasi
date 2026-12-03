@@ -280,10 +280,7 @@ export function useLeaveInbox() {
     if (error) throw toAppError(error, 'İzinler yüklenemedi.');
     const leaves = (data ?? []).map(toLeave);
     const doctorIds = new Set(doctors.map((d) => d.id));
-    const waiting = canDecide ? leaves.filter((l) => l.status === 'bekliyor') : [];
-    // Hekim talepleri randevu etkisiyle İzinler ekranında, diğerleri Ekip › İzinler'de yanıtlanır
-    const pending = waiting.filter((l) => doctorIds.has(l.memberId)).length;
-    const pendingStaff = waiting.length - pending;
+    const pending = canDecide ? leaves.filter((l) => l.status === 'bekliyor').length : 0;
     // Hekime: son 3 günde yönetimin yanıtladığı kendi talepleri
     const since = Date.now() - 3 * 864e5;
     const decided = leaves.filter(
@@ -295,12 +292,12 @@ export function useLeaveInbox() {
         !!l.decidedAt &&
         Date.parse(l.decidedAt) >= since,
     );
-    if (!canMove) return { pending, pendingStaff, decided, affected: [] };
+    if (!canMove) return { pending, decided, affected: [] };
     // Resepsiyon hekim izinlerinin kaydını görmez; onaylıları takvim gibi alır
     const approved = (await fetchApprovedLeaves(clinic.id, today, addDays(today, 400))).filter(
       (l) => doctorIds.has(l.memberId),
     );
-    if (approved.length === 0) return { pending, pendingStaff, decided, affected: [] };
+    if (approved.length === 0) return { pending, decided, affected: [] };
 
     const last = approved.reduce((m, l) => (l.lastDay > m ? l.lastDay : m), today);
     const { data: appts, error: apptError } = await supabase
@@ -329,13 +326,12 @@ export function useLeaveInbox() {
         doctorName: names.get(a.doctor_member_id) ?? 'Hekim',
         start: toClinicLocal(a.starts_at),
       }));
-    return { pending, pendingStaff, decided, affected };
+    return { pending, decided, affected };
   }, [clinic.id, canDecide, canMove, doctors, member.id]);
   return useFocusLoad(
     load,
     {
       pending: 0,
-      pendingStaff: 0,
       decided: [] as DoctorLeave[],
       affected: [] as AffectedAppointment[],
     },

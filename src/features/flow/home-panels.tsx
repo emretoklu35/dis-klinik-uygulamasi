@@ -295,8 +295,7 @@ const toneStyle = {
 export function WorkInbox() {
   const router = useRouter();
   const { data, loading } = useWorkInbox();
-  const { member, can, doctors } = useClinicSession();
-  const isDoctor = doctors.some((d) => d.id === member.id);
+  const { member, can } = useClinicSession();
   const { data: tasks } = useTasks();
   const { data: people } = useInboxPatients();
   const { data: pendingAnamnesis } = usePendingAnamnesis();
@@ -346,19 +345,10 @@ export function WorkInbox() {
     key: 'izin-onay',
     icon: 'airplane-outline',
     tone: 'warning',
-    title: (n) => `${n} hekim izin talebi onayınızı bekliyor`,
-    sub: 'Etkilenecek randevuları görüp onaylayın ya da reddedin',
+    title: (n) => `${n} izin talebi onayınızı bekliyor`,
+    sub: 'Kalan izni, yerine bakan olup olmadığını ve hekimde etkilenecek randevuları görüp yanıtlayın',
     cta: 'İzinler',
     href: '/izinler',
-  });
-  add(leaveInbox.pendingStaff, {
-    key: 'izin-onay-ekip',
-    icon: 'airplane-outline',
-    tone: 'warning',
-    title: (n) => `${n} izin talebi onayınızı bekliyor`,
-    sub: 'Kalan izni ve o günlerde yerine bakan olup olmadığını görüp yanıtlayın',
-    cta: 'Ekip izinleri',
-    href: { pathname: '/ayarlar/ekip', params: { bolum: 'izin' } },
   });
   for (const l of leaveInbox.decided) {
     items.push({
@@ -372,7 +362,7 @@ export function WorkInbox() {
           : leaveRangeLabel(l),
       subDanger: l.status === 'reddedildi',
       cta: 'İzinlerim',
-      href: isDoctor ? '/izinler' : '/ayarlar/ekip',
+      href: '/izinler',
     });
   }
   add(leaveInbox.affected.length, {

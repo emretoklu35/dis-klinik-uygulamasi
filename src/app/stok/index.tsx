@@ -13,6 +13,7 @@ import {
 
 import { Badge, Button, Card, CenteredMessage, Chip, Divider, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { formatDate, normalizeForSearch } from '@/features/patients/utils';
 import { useClinicSession } from '@/features/session/session-context';
 import {
@@ -88,6 +89,7 @@ function OrderList({ items }: { items: StockItem[] }) {
 }
 
 export default function StockScreen() {
+  const onBack = useTabRootBack();
   const router = useRouter();
   const { can } = useClinicSession();
   const { data, loading, error } = useStockItems(can('stok.oku'));
@@ -96,7 +98,7 @@ export default function StockScreen() {
 
   if (!can('stok.oku')) {
     return (
-      <Screen title="Stok">
+      <Screen title="Stok" onBack={onBack}>
         <Card>
           <CenteredMessage icon="lock-closed-outline" title="Stoğu görme yetkiniz yok." />
         </Card>
@@ -118,6 +120,7 @@ export default function StockScreen() {
   return (
     <Screen
       title="Stok"
+      onBack={onBack}
       subtitle={
         loading && data.length === 0
           ? 'Yükleniyor…'

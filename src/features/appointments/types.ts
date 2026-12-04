@@ -37,6 +37,8 @@ export type Appointment = {
   seatedAt?: string;
   finishedAt?: string;
   checkedOutAt?: string;
+  /** Hekim hastayı koltuğa çağırdı (resepsiyon yönlendirene kadar) */
+  calledAt?: string;
 };
 
 export type AppointmentInput = {

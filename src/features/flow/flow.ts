@@ -41,7 +41,7 @@ export function nextFlow(stage: FlowStage): { stage: string; label: string } | n
     case 'koltukta':
       return { stage: 'odeme', label: 'Seansı bitir' };
     case 'odeme':
-      return { stage: 'cikti', label: 'Uğurla' };
+      return { stage: 'cikti', label: 'Tamamla' };
     default:
       return null;
   }
@@ -61,6 +61,15 @@ export async function setFlow(appointmentId: string, stage: string) {
     p_stage: stage,
   });
   if (error) throw new Error(error.message || 'Hasta akışı güncellenemedi.');
+}
+
+/** Hekim: bekleme salonundaki hastasını koltuğa çağırır (ya da çağrıyı geri alır). */
+export async function callPatient(appointmentId: string, cancel = false) {
+  const { error } = await supabase.rpc('call_patient', {
+    p_appointment: appointmentId,
+    p_cancel: cancel,
+  });
+  if (error) throw new Error(error.message || 'Hasta çağrılamadı.');
 }
 
 export type WorkInbox = {

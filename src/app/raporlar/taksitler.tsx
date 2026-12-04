@@ -3,11 +3,12 @@
  * Resepsiyon kimi arayacağını tek ekranda görür; satıra basınca hastanın Ödemeler'i açılır.
  */
 
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Fragment, useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, CenteredMessage, Chip, Divider, Screen } from '@/components/ui';
+import { useHomeBack } from '@/hooks/use-home-back';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { DateTile, dueText } from '@/features/payments/installments';
 import { paymentRepository, type DueInstallment } from '@/features/payments/payments';
@@ -23,6 +24,7 @@ const RANGES = [
 ];
 
 export default function InstallmentsReportScreen() {
+  const { backOptions } = useHomeBack();
   const router = useRouter();
   const { clinic, can } = useClinicSession();
   const [days, setDays] = useState(7);
@@ -44,6 +46,7 @@ export default function InstallmentsReportScreen() {
   if (!can('kasa.oku')) {
     return (
       <Screen inStack>
+        <Stack.Screen options={backOptions} />
         <Text style={styles.muted}>Taksitleri görme yetkiniz yok.</Text>
       </Screen>
     );
@@ -90,6 +93,7 @@ export default function InstallmentsReportScreen() {
 
   return (
     <Screen inStack>
+      <Stack.Screen options={backOptions} />
       <View style={styles.filters}>
         <Text style={styles.muted}>Geciken taksitler ve önümüzdeki</Text>
         {RANGES.map((r) => (

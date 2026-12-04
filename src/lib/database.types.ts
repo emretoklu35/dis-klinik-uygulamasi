@@ -65,14 +65,14 @@ isOneToOne: false
                   ]
                 },"appointments": {
                   Row: {
-                    "arrived_at": string | null,"chair_id": string,"checked_out_at": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"desk_note": string | null,"doctor_member_id": string,"ends_at": string,"finished_at": string | null,"id": string,"patient_id": string | null,"seated_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["appointment_status"],"status_changed_at": string | null,"status_changed_by": string | null,"visit_type": Database["public"]['Enums']["visit_type"]
+                    "arrived_at": string | null,"called_at": string | null,"chair_id": string,"checked_out_at": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"desk_note": string | null,"doctor_member_id": string,"ends_at": string,"finished_at": string | null,"id": string,"patient_id": string | null,"seated_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["appointment_status"],"status_changed_at": string | null,"status_changed_by": string | null,"visit_type": Database["public"]['Enums']["visit_type"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "arrived_at"?: string | null,"chair_id": string,"checked_out_at"?: string | null,"clinic_id": string,"created_at"?: string,"created_by"?: string | null,"desk_note"?: string | null,"doctor_member_id": string,"ends_at": string,"finished_at"?: string | null,"id"?: string,"patient_id"?: string | null,"seated_at"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["appointment_status"],"status_changed_at"?: string | null,"status_changed_by"?: string | null,"visit_type": Database["public"]['Enums']["visit_type"]
+                    "arrived_at"?: string | null,"called_at"?: string | null,"chair_id": string,"checked_out_at"?: string | null,"clinic_id": string,"created_at"?: string,"created_by"?: string | null,"desk_note"?: string | null,"doctor_member_id": string,"ends_at": string,"finished_at"?: string | null,"id"?: string,"patient_id"?: string | null,"seated_at"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["appointment_status"],"status_changed_at"?: string | null,"status_changed_by"?: string | null,"visit_type": Database["public"]['Enums']["visit_type"]
                   }
                   Update: {
-                    "arrived_at"?: string | null,"chair_id"?: string,"checked_out_at"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string | null,"desk_note"?: string | null,"doctor_member_id"?: string,"ends_at"?: string,"finished_at"?: string | null,"id"?: string,"patient_id"?: string | null,"seated_at"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["appointment_status"],"status_changed_at"?: string | null,"status_changed_by"?: string | null,"visit_type"?: Database["public"]['Enums']["visit_type"]
+                    "arrived_at"?: string | null,"called_at"?: string | null,"chair_id"?: string,"checked_out_at"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string | null,"desk_note"?: string | null,"doctor_member_id"?: string,"ends_at"?: string,"finished_at"?: string | null,"id"?: string,"patient_id"?: string | null,"seated_at"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["appointment_status"],"status_changed_at"?: string | null,"status_changed_by"?: string | null,"visit_type"?: Database["public"]['Enums']["visit_type"]
                   }
                   Relationships: [
                     {
@@ -1139,14 +1139,14 @@ isOneToOne: false
                   ]
                 },"staff_leaves": {
                   Row: {
-                    "clinic_id": string,"created_at": string,"day_count": number,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"ends": string | null,"first_day": string,"half": string | null,"id": string,"last_day": string,"member_id": string,"note": string | null,"reason": string,"requested_by": string,"starts": string | null,"status": Database["public"]['Enums']["leave_status"]
+                    "clinic_id": string,"created_at": string,"day_count": number,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"ends": string | null,"first_day": string,"half": string | null,"id": string,"last_day": string,"member_id": string,"note": string | null,"reason": string,"requested_by": string,"seen_at": string | null,"starts": string | null,"status": Database["public"]['Enums']["leave_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "clinic_id": string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day": string,"half"?: string | null,"id"?: string,"last_day": string,"member_id": string,"note"?: string | null,"reason": string,"requested_by": string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                    "clinic_id": string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day": string,"half"?: string | null,"id"?: string,"last_day": string,"member_id": string,"note"?: string | null,"reason": string,"requested_by": string,"seen_at"?: string | null,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
                   }
                   Update: {
-                    "clinic_id"?: string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day"?: string,"half"?: string | null,"id"?: string,"last_day"?: string,"member_id"?: string,"note"?: string | null,"reason"?: string,"requested_by"?: string,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
+                    "clinic_id"?: string,"created_at"?: string,"day_count"?: number,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"ends"?: string | null,"first_day"?: string,"half"?: string | null,"id"?: string,"last_day"?: string,"member_id"?: string,"note"?: string | null,"reason"?: string,"requested_by"?: string,"seen_at"?: string | null,"starts"?: string | null,"status"?: Database["public"]['Enums']["leave_status"]
                   }
                   Relationships: [
                     {
@@ -1621,6 +1621,9 @@ isOneToOne: false
               "amount": number,"attempts": number,"full_name": string,"label": string,"last_outcome": string,"n1": number,"n2": number,"patient_id": string,"phone": string,"reason": string,"ref_at": string,"ref_id": string
             }[]
                            },
+"call_patient":
+{ Args: { "p_appointment": string,"p_cancel"?: boolean }; Returns: undefined
+                           },
 "cancel_lab_statement":
 { Args: { "p_reason": string,"p_statement": string }; Returns: undefined
                            },
@@ -1718,6 +1721,9 @@ isOneToOne: false
                            },
 "log_check":
 { Args: { "p_day": string,"p_lot": string,"p_note": string,"p_result": string,"p_routine": string }; Returns: string
+                           },
+"mark_leaves_seen":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
                            },
 "mark_payment_invoiced":
 { Args: { "p_invoice_no": string,"p_payment": string }; Returns: undefined

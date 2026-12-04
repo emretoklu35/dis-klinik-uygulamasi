@@ -1,8 +1,9 @@
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, Screen, Segmented, TextField } from '@/components/ui';
+import { useHomeBack } from '@/hooks/use-home-back';
 import { Colors, Spacing } from '@/constants/theme';
 import { patientRepository } from '@/features/patients/repository';
 import { useClinicSession } from '@/features/session/session-context';
@@ -58,6 +59,7 @@ function formatPhone(raw: string) {
 }
 
 export default function NewPatientScreen() {
+  const { goBack, backOptions } = useHomeBack();
   const router = useRouter();
   const { clinic, can } = useClinicSession();
   const canWriteMedical = can('saglik.detay.yaz');
@@ -118,6 +120,7 @@ export default function NewPatientScreen() {
 
   return (
     <Screen inStack>
+      <Stack.Screen options={backOptions} />
       <Card title="Kişisel bilgiler">
         <View style={styles.row}>
           <View style={styles.col}>
@@ -236,12 +239,7 @@ export default function NewPatientScreen() {
       {saveError ? <Text style={styles.formError}>{saveError}</Text> : null}
 
       <View style={styles.actions}>
-        <Button
-          label="Vazgeç"
-          variant="secondary"
-          onPress={() => router.back()}
-          disabled={saving}
-        />
+        <Button label="Vazgeç" variant="secondary" onPress={goBack} disabled={saving} />
         <Button
           label={saving ? 'Kaydediliyor…' : 'Hastayı kaydet'}
           icon="checkmark"

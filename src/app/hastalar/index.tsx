@@ -13,6 +13,7 @@ import {
 
 import { Button, Card, CenteredMessage, Divider, Screen } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import { useRecallDue } from '@/features/messaging/messaging';
 import { usePatientBalances, usePatientList } from '@/features/patients/hooks';
@@ -33,6 +34,7 @@ type ViewKey = 'tumu' | 'bugun' | 'kontrol' | 'borclu' | 'yeni' | 'kvkk';
 const NEW_DAYS = 30;
 
 export default function PatientsScreen() {
+  const onBack = useTabRootBack();
   const router = useRouter();
   const { can } = useClinicSession();
   const isWide = useIsWideLayout();
@@ -122,6 +124,7 @@ export default function PatientsScreen() {
   return (
     <Screen
       title="Hastalar"
+      onBack={onBack}
       subtitle={loading ? 'Yükleniyor…' : `${data.length} hasta`}
       headerRight={
         can('hasta.temel.yaz') ? (

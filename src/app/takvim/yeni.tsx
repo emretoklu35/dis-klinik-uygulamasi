@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 
 import { Screen } from '@/components/ui';
+import { useHomeBack } from '@/hooks/use-home-back';
 import { Colors, Spacing } from '@/constants/theme';
 import { AppointmentForm, emptyAppointmentForm } from '@/features/appointments/form';
 import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
@@ -20,6 +21,7 @@ function validDateParam(clinic: ClinicInfo, date?: string) {
 }
 
 export default function NewAppointmentScreen() {
+  const { goBack, backOptions } = useHomeBack();
   const router = useRouter();
   const session = useClinicSession();
   const { date, time, doctor, patientId, sonraki } = useLocalSearchParams<{
@@ -68,13 +70,13 @@ export default function NewAppointmentScreen() {
   // Form tam ekran çalışır (altta sabit İptal/Kaydet); Screen sarmalayıcısı kullanılmaz
   return (
     <>
-      <Stack.Screen options={{ title: 'Yeni Randevu' }} />
+      <Stack.Screen options={{ title: 'Yeni Randevu', ...backOptions }} />
       <AppointmentForm
         // Hasta yüklendiğinde formun başlangıç değerleriyle yeniden kurulması için
         key={`${patient?.id ?? 'bos'}-${next?.id ?? ''}`}
         initial={initial}
         submitLabel="Kaydet"
-        onCancel={() => router.back()}
+        onCancel={goBack}
         onSubmit={async (input) => {
           const id = await appointmentRepository.create(
             session.clinic.id,

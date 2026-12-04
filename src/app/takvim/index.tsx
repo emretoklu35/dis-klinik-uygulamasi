@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Button, Card, CenteredMessage, Divider, Screen } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { CalendarSidePanel } from '@/features/appointments/calendar-side-panel';
 import { isWorkingDay, nextWorkingDay } from '@/features/appointments/clinic';
 import { AppointmentCard, AppointmentChip } from '@/features/appointments/components';
@@ -124,6 +125,7 @@ export default function CalendarRoute() {
 }
 
 function CalendarScreen({ initial }: { initial?: string }) {
+  const onBack = useTabRootBack();
   const router = useRouter();
   const isWide = useIsWideLayout();
   const { clinic, chairs, doctors, doctorPlans, can } = useClinicSession();
@@ -321,6 +323,7 @@ function CalendarScreen({ initial }: { initial?: string }) {
   return (
     <Screen
       title="Takvim"
+      onBack={onBack}
       subtitle={subtitle}
       headerRight={
         canWrite ? (

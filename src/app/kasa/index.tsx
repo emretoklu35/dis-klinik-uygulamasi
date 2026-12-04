@@ -22,6 +22,7 @@ import {
 import { useOverdueInstallments } from '@/features/payments/overdue';
 import { CHART_COLORS, StatTile, TileGrid } from '@/features/reports/components';
 import { useClinicSession } from '@/features/session/session-context';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import { formatDateInput, formatDayLong, startOfWeek, todayKey } from '@/lib/dates';
 import { formatTL, parseTL } from '@/lib/money';
@@ -443,6 +444,7 @@ function OverdueCard({ overdue }: { overdue: ReturnType<typeof useOverdueInstall
 // ----------------------------------------------------------------------------
 function CashDesk() {
   const router = useRouter();
+  const onBack = useTabRootBack(true);
   const today = todayKey();
   const [period, setPeriod] = useState<Period>('gun');
   const range = periodRange(period, today);
@@ -457,6 +459,7 @@ function CashDesk() {
   return (
     <Screen
       title="Kasa"
+      onBack={onBack}
       subtitle="Tahsilat, gün sonu ve fatura takibi"
       headerRight={
         <Pressable
@@ -512,9 +515,10 @@ function CashDesk() {
 
 export default function CashScreen() {
   const { can } = useClinicSession();
+  const onBack = useTabRootBack(true);
   if (!can('kasa.oku')) {
     return (
-      <Screen title="Kasa">
+      <Screen title="Kasa" onBack={onBack}>
         <Card>
           <Text style={styles.muted}>
             Kasayı resepsiyon, muhasebe, yönetici ve klinik sahibi görür. Bu sayfa için yetkiniz

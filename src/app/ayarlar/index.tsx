@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { roleLabels, useClinicSession, useSession } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import { minutesToTime, weekDayShort } from '@/lib/dates';
@@ -128,6 +129,7 @@ export default function SettingsScreen() {
   const { signOut } = useSession();
   const router = useRouter();
   const isWide = useIsWideLayout();
+  const onBack = useTabRootBack();
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -177,7 +179,22 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <View style={[styles.header, isWide && styles.headerWide]}>
-        <View style={[styles.inner, isWide && styles.innerWide]}>
+        <View
+          style={[
+            styles.inner,
+            isWide && styles.innerWide,
+            { flexDirection: 'row', alignItems: 'center', gap: 4 },
+          ]}>
+          {onBack ? (
+            <Pressable
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Geri"
+              hitSlop={10}
+              style={{ marginLeft: -6 }}>
+              <Ionicons name="chevron-back" size={26} color={Colors.text} />
+            </Pressable>
+          ) : null}
           <Text style={styles.title} accessibilityRole="header">
             Ayarlar
           </Text>

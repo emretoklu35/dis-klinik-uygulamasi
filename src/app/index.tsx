@@ -1,16 +1,15 @@
 /**
  * Ana Sayfa.
- * Yerleşim: karşılama kartı (hafta şeridi + özet), bilgi bandı, hasta akışı, iş kutusu,
- * randevu kartları, hızlı işlemler.
+ * Yerleşim: karşılama kartı (hafta şeridi + özet), bilgi bandı, hasta akışı (bugün),
+ * hızlı işlemler.
  * Veri mevcut kancalardan gelir (randevu, görev); burada kopyalanmaz.
  * Telefonda alt sekme çubuğu, geniş webde sol menü aynen korunur (_layout.tsx).
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link, useRouter, type Href } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -21,14 +20,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge } from '@/components/ui';
 import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
-import { visitTypeLabels } from '@/features/appointments/clinic';
 import { useAppointmentsRange } from '@/features/appointments/hooks';
 import type { Appointment } from '@/features/appointments/types';
-import { startTime, statusLabels, statusTone } from '@/features/appointments/utils';
 import { flowStage } from '@/features/flow/flow';
-import { FlowBoard, WorkInbox } from '@/features/flow/home-panels';
+import { InboxStrip } from '@/features/flow/home-panels';
+import { PatientFlow } from '@/features/flow/patient-flow';
 import { MediaHomeCard } from '@/features/radiographs/media-home-card';
 import {
   useClinicSession,
@@ -38,6 +35,7 @@ import {
 import { useStockItems } from '@/features/stock/stock';
 import { useTasks } from '@/features/tasks/tasks';
 import { BirthdayStrip } from '@/features/team/birthday-strip';
+import { FROM_HOME } from '@/hooks/use-home-back';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import {
   addDays,
@@ -113,55 +111,6 @@ function Stat({
 // ----------------------------------------------------------------------------
 // Randevu kartı
 // ----------------------------------------------------------------------------
-function AppointmentTile({ a }: { a: Appointment }) {
-  const cancelled = a.status === 'iptal';
-  return (
-    <Link href={{ pathname: '/takvim/[id]', params: { id: a.id } }} withAnchor asChild>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={`${startTime(a)} ${a.patientName}, ${visitTypeLabels[a.visitType]}, ${statusLabels[a.status]}`}>
-        {({ pressed }) => (
-          <View
-            style={[
-              styles.tile,
-              softShadow,
-              cancelled && styles.tileCancelled,
-              pressed && { opacity: 0.7 },
-            ]}>
-            <View style={styles.tileTop}>
-              <View style={styles.tileTime}>
-                <Ionicons name="time-outline" size={18} color={Colors.primary} />
-                <Text style={[styles.tileTimeText, cancelled && styles.strike]}>
-                  {startTime(a)}
-                </Text>
-              </View>
-              <Badge
-                label={statusLabels[a.status]}
-                tone={cancelled ? 'danger' : statusTone[a.status]}
-              />
-            </View>
-            <Text style={[styles.tilePatient, cancelled && styles.strike]} numberOfLines={1}>
-              {a.patientName}
-            </Text>
-            {/* Ana Sayfa'da herkes için yalnızca genel tür (işlem ayrıntısı randevu sayfasında) */}
-            <View style={styles.tileType}>
-              <Text style={styles.tileTypeText}>{visitTypeLabels[a.visitType]}</Text>
-            </View>
-            <View style={styles.tileDoctor}>
-              <View style={styles.miniAvatar}>
-                <Text style={styles.miniAvatarText}>{initialsOf(a.doctorName)}</Text>
-              </View>
-              <Text style={styles.tileDoctorText} numberOfLines={1}>
-                {a.doctorName}
-              </Text>
-            </View>
-          </View>
-        )}
-      </Pressable>
-    </Link>
-  );
-}
-
 // ----------------------------------------------------------------------------
 // Hızlı işlemler
 // ----------------------------------------------------------------------------
@@ -310,7 +259,8 @@ const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
     icon: 'airplane-outline',
     label: 'İzinler',
     href: '/izinler',
-    permission: 'randevu.oku',
+    // Her çalışan kendi iznini ister (muhasebe dahil); yalnızca klinik üyeliği yeter
+    permission: 'klinik.oku',
     ...P,
   },
   ayarlar: {
@@ -329,11 +279,11 @@ const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
 const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
   {
     role: 'sahip',
-    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'mesai'],
   },
   {
     role: 'yonetici',
-    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'ayarlar'],
+    keys: ['takip', 'raporlar', 'kasa', 'izin', 'stok', 'aktivite', 'yeniRandevu', 'mesai'],
   },
   {
     role: 'hekim',
@@ -341,11 +291,17 @@ const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
   },
   {
     role: 'resepsiyonist',
-    keys: ['yeniRandevu', 'yeniHasta', 'aranacaklar', 'online', 'kasa', 'mesai'],
+    keys: ['yeniRandevu', 'yeniHasta', 'aranacaklar', 'online', 'kasa', 'izin', 'mesai'],
   },
-  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'mesai'] },
-  { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'mesai'] },
+  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'izin', 'mesai'] },
+  { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'izin', 'mesai'] },
 ];
+
+/** Hızlı İşlemler bağlantısına `geri=ana` eklenir: açılan sayfanın geri oku Ana Sayfa'ya döner */
+function fromHome(href: Href): Href {
+  if (typeof href === 'string') return { pathname: href, params: FROM_HOME } as Href;
+  return { ...href, params: { ...(href.params ?? {}), ...FROM_HOME } } as Href;
+}
 
 function quickActionsFor(roles: ClinicRole[], can: (p: Permission) => boolean) {
   const keys: QuickKey[] = [];
@@ -374,7 +330,7 @@ function QuickAction({
     // Hücre: tam 1/3 (genişte 1/4) genişlik + iç boşluk → her ekranda hizalı ızgara
     <View style={[styles.actionCell, wide && styles.actionCellWide]}>
       <Pressable
-        onPress={() => router.push(def.href, { withAnchor: true })}
+        onPress={() => router.push(fromHome(def.href), { withAnchor: true })}
         accessibilityRole="button"
         accessibilityLabel={count > 0 ? `${def.label}, ${count} uyarı` : def.label}
         style={({ pressed }) => [styles.action, softShadow, pressed && { opacity: 0.7 }]}>
@@ -386,7 +342,14 @@ function QuickAction({
             </View>
           ) : null}
         </View>
-        <Text style={styles.actionLabel}>{def.label}</Text>
+        <Text
+          style={styles.actionLabel}
+          // Telefonda tek satır (gerekirse yazı küçülür); webde küçültme olmadığı için iki satır
+          numberOfLines={Platform.OS === 'web' ? 2 : 1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}>
+          {def.label}
+        </Text>
       </Pressable>
     </View>
   );
@@ -405,11 +368,10 @@ export default function HomeScreen() {
   const [selected, setSelected] = useState(today);
   const [notice, setNotice] = useState(false);
 
-  const {
-    data: weekAppointments,
-    loading,
-    reload: reloadAppointments,
-  } = useAppointmentsRange(weekDays[0], weekDays[6]);
+  const { data: weekAppointments, reload: reloadAppointments } = useAppointmentsRange(
+    weekDays[0],
+    weekDays[6],
+  );
   const { data: tasks } = useTasks();
   // Stok Yönetimi düğmesindeki sayı: kritik seviyede ya da son kullanma tarihi yaklaşan malzemeler
   const { data: stockItems } = useStockItems(can('stok.oku'));
@@ -557,43 +519,19 @@ export default function HomeScreen() {
             <Text style={styles.bannerText}>{banner}</Text>
           </View>
 
-          {/* 5. Bugün: hasta akışı ve iş kutusu */}
+          {/* Onay ve Hatırlatmalar şeridi (bekleyen iş yoksa görünmez) */}
+          <InboxStrip />
+
+          {/* 5. Bugün: hasta akışı (hekim kendi hastalarını görür ve çağırır) */}
           {selected === today && !closed ? (
-            <FlowBoard
+            <PatientFlow
               appointments={weekAppointments.filter((a) => a.start.startsWith(today) && mine(a))}
-              wide={isWide}
+              isDoctor={isDoctor}
               onChanged={reloadAppointments}
             />
           ) : null}
-          <WorkInbox />
 
-          {/* 6. Randevular */}
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Randevular</Text>
-            <Link href="/takvim" style={styles.link}>
-              Tümünü Gör
-            </Link>
-          </View>
-          {loading && weekAppointments.length === 0 ? (
-            <ActivityIndicator color={Colors.primary} />
-          ) : dayList.length === 0 ? (
-            <View style={[styles.empty, softShadow]}>
-              <Text style={styles.emptyText}>
-                {closed ? 'Klinik bu gün kapalı.' : 'Bu gün için randevu yok.'}
-              </Text>
-            </View>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.tiles}>
-              {dayList.map((a) => (
-                <AppointmentTile key={a.id} a={a} />
-              ))}
-            </ScrollView>
-          )}
-
-          {/* 7. Hızlı işlemler */}
+          {/* 6. Hızlı işlemler */}
           <Text style={styles.sectionTitle}>Hızlı İşlemler</Text>
           <View style={styles.actions}>
             {actions.map((q) => (
@@ -805,7 +743,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xs,
     borderRadius: 18,
     backgroundColor: Colors.surface,
     borderWidth: 1,

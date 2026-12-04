@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, CenteredMessage, Grid, gridItem, Screen, Segmented } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { leaveRangeLabel, leaveReasonLabels, useLeaves } from '@/features/appointments/leaves';
 import { useClinicSession } from '@/features/session/session-context';
 import { useHolidays, useLeaveBalances } from '@/features/team/annual-leave';
@@ -29,6 +30,7 @@ import { todayKey } from '@/lib/dates';
 type Tab = 'onay' | 'bakiye' | 'cizelge' | 'benim';
 
 export default function LeavesScreen() {
+  const onBack = useTabRootBack(true);
   const { member, can } = useClinicSession();
   const approver = can('klinik.yonet');
   const manager = can('uye.yonet');
@@ -92,6 +94,7 @@ export default function LeavesScreen() {
   return (
     <Screen
       title="İzinler"
+      onBack={onBack}
       subtitle={
         admin
           ? 'Talepleri yanıtlayın, bakiyeleri ve izin çizelgesini görün'

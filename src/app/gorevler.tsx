@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Button, Card, CenteredMessage, Screen } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { useClinicSession } from '@/features/session/session-context';
 import { CallsTab } from '@/features/tasks/calls-tab';
 import { ManagerTab } from '@/features/tasks/manager-tab';
@@ -25,6 +26,7 @@ const TAB_INFO: Record<TabKey, { label: string; icon: IconName }> = {
 };
 
 export default function TasksScreen() {
+  const onBack = useTabRootBack();
   const router = useRouter();
   const params = useLocalSearchParams<{ sekme?: string }>();
   const { roles, can } = useClinicSession();
@@ -57,6 +59,7 @@ export default function TasksScreen() {
   return (
     <Screen
       title="Görevler"
+      onBack={onBack}
       subtitle="Herkes kendi işini görür; yönetim tüm kliniği"
       headerRight={
         can('gorev.yaz') ? (

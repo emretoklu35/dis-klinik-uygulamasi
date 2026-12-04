@@ -303,6 +303,7 @@ export function LeaveRequestForm({
           requestedBy: memberId,
           decidedBy: null,
           decidedAt: null,
+          seenAt: null,
           createdAt: '',
         }
       : null;

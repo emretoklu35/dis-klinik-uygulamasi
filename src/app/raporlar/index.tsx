@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter, type Href } from 'expo-router';
+import { Stack, useRouter, type Href } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Screen } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTabRootBack } from '@/hooks/use-home-back';
 import { basisInfo, type CommissionBasis } from '@/features/reports/reports';
 import { useClinicSession, type Permission } from '@/features/session/session-context';
 
@@ -122,6 +123,25 @@ const BASIS_OPTIONS: { basis: CommissionBasis; icon: IconName; color: string; so
 
 export default function ReportsScreen() {
   const router = useRouter();
+  const onBack = useTabRootBack(true);
+  const header = (
+    <Stack.Screen
+      options={{
+        headerLeft: onBack
+          ? () => (
+              <Pressable
+                onPress={onBack}
+                accessibilityRole="button"
+                accessibilityLabel="Ana Sayfa'ya dön"
+                hitSlop={12}
+                style={({ pressed }) => [{ paddingRight: 8 }, pressed && { opacity: 0.6 }]}>
+                <Ionicons name="chevron-back" size={26} color={Colors.primary} />
+              </Pressable>
+            )
+          : undefined,
+      }}
+    />
+  );
   const { can } = useClinicSession();
   const all = can('rapor.oku');
   const own = can('rapor.kendi');
@@ -140,6 +160,7 @@ export default function ReportsScreen() {
   if (visible.length === 0) {
     return (
       <Screen inStack>
+        {header}
         <Text style={styles.empty}>Raporları görme yetkiniz yok.</Text>
       </Screen>
     );
@@ -152,6 +173,7 @@ export default function ReportsScreen() {
 
   return (
     <Screen inStack>
+      {header}
       <View style={styles.filters}>
         <FilterChip
           label="Tümü"

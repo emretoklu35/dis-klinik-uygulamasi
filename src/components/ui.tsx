@@ -22,6 +22,7 @@ export function Screen({
   title,
   subtitle,
   headerRight,
+  onBack,
   inStack = false,
   scrollRef,
   children,
@@ -30,6 +31,8 @@ export function Screen({
   title?: string;
   subtitle?: string;
   headerRight?: ReactNode;
+  /** Verilirse başlığın solunda geri oku çıkar (ör. alt menüde olmayan sekmeler) */
+  onBack?: () => void;
   /** Üstünde gezinme çubuğu olan sayfalar için: üst güvenli alan boşluğunu çubuk zaten bırakır. */
   inStack?: boolean;
   /** Sayfanın belirli bir bölüme kaydırılması gerekiyorsa. */
@@ -50,7 +53,17 @@ export function Screen({
         <View style={styles.inner}>
           {title ? (
             <View style={styles.headerRow}>
-              <View style={styles.header}>
+              {onBack ? (
+                <Pressable
+                  onPress={onBack}
+                  accessibilityRole="button"
+                  accessibilityLabel="Geri"
+                  hitSlop={10}
+                  style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
+                  <Ionicons name="chevron-back" size={26} color={Colors.text} />
+                </Pressable>
+              ) : null}
+              <View style={[styles.header, onBack && { flex: 1, minWidth: 0 }]}>
                 <Text style={[styles.title, isWide && styles.titleWide]}>{title}</Text>
                 {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
               </View>
@@ -359,6 +372,7 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontSize: 12, fontWeight: '600' },
   divider: { height: 1, backgroundColor: Colors.border },
+  back: { alignSelf: 'flex-start', marginLeft: -6, paddingTop: 2 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',

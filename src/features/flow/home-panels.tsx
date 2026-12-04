@@ -1,276 +1,33 @@
 /**
- * Ana Sayfa panelleri: Hasta akışı panosu ve İş kutusu.
- * Akış: Gelecek → Bekleme salonu → Koltukta → Ödeme/çıkış (tek düğmeyle ilerler, geri alınabilir).
+ * Onay ve Hatırlatmalar (eski adıyla İş kutusu): KVKK, teyit, anamnez, izin, görev, stok…
+ * Ana Sayfa'da Hasta akışının üstünde tek satırlık şerit (InboxStrip) olarak görünür;
+ * dokununca /hatirlatmalar ekranı (InboxList) açılır. Bekleyen iş yoksa şerit hiç çizilmez.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
-import { useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ComponentProps } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
-import { visitTypeLabels } from '@/features/appointments/clinic';
-import type { Appointment } from '@/features/appointments/types';
-import { startTime } from '@/features/appointments/utils';
-import { nextVisitSummary, useOpenNextVisits } from '@/features/appointments/next-visits';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
 import { leaveRangeLabel, useLeaveInbox } from '@/features/appointments/leaves';
 import { addDays, formatDayShort, todayKey } from '@/lib/dates';
 import { formatTL } from '@/lib/money';
 
-import { ArrivalHealthSheet } from './arrival-health';
-import {
-  flowStage,
-  flowStages,
-  minutesInStage,
-  nextFlow,
-  setFlow,
-  useInboxPatients,
-  usePendingAnamnesis,
-  useWorkInbox,
-  type FlowStage,
-  type InboxPatient,
-} from './flow';
+import { useInboxPatients, usePendingAnamnesis, useWorkInbox, type InboxPatient } from './flow';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const tabular = { fontVariant: ['tabular-nums' as const] };
 
-export function FlowBoard({
-  appointments,
-  wide,
-  onChanged,
-}: {
-  /** Bugünün randevuları (iptal/gelmedi hariç tutulur) */
-  appointments: Appointment[];
-  wide: boolean;
-  onChanged: () => void;
-}) {
-  const router = useRouter();
-  const { can, clinic } = useClinicSession();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [arriving, setArriving] = useState<Appointment | null>(null);
-  const [flash, setFlash] = useState<{ text: string; undoId?: string; error?: boolean } | null>(
-    null,
-  );
-  const canMove = can('hasta.akis');
-  const { data: nextVisits } = useOpenNextVisits();
-  const nextByAppt = new Map(nextVisits.map((n) => [n.fromAppointment, n]));
-
-  const live = appointments.filter((a) => a.status !== 'iptal' && a.status !== 'gelmedi');
-  const done = live.filter((a) => flowStage(a) === 'cikti').length;
-  const byStage = (s: FlowStage) =>
-    live.filter((a) => flowStage(a) === s).sort((x, y) => x.start.localeCompare(y.start));
-
-  const advance = async (a: Appointment) => {
-    const next = nextFlow(flowStage(a));
-    if (!next) return;
-    setBusy(a.id);
-    setFlash(null);
-    try {
-      await setFlow(a.id, next.stage);
-      const title =
-        next.stage === 'cikti'
-          ? 'uğurlandı'
-          : flowStages.find((s) => s.key === next.stage)?.title.toLocaleLowerCase('tr');
-      setFlash({ text: `${a.patientName} → ${title}`, undoId: a.id });
-      onChanged();
-    } catch (e) {
-      setFlash({ text: e instanceof Error ? e.message : 'Güncellenemedi.', error: true });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  /** "Geldi": sağlık teyidi açıksa önce pencere, değilse doğrudan bekleme salonu */
-  const onAdvance = (a: Appointment) => {
-    if (
-      flowStage(a) === 'gelecek' &&
-      a.patientId &&
-      can('saglik.detay.yaz') &&
-      clinic.anamnez.askEach
-    ) {
-      setFlash(null);
-      setArriving(a);
-      return;
-    }
-    advance(a);
-  };
-
-  const arrivalDone = () => {
-    const a = arriving!;
-    setArriving(null);
-    setFlash({ text: `${a.patientName} → bekleme salonu`, undoId: a.id });
-    onChanged();
-  };
-
-  const undo = async (id: string) => {
-    setFlash(null);
-    try {
-      await setFlow(id, 'geri');
-      onChanged();
-    } catch (e) {
-      setFlash({ text: e instanceof Error ? e.message : 'Geri alınamadı.', error: true });
-    }
-  };
-
-  return (
-    <View style={styles.card}>
-      <View style={styles.head}>
-        <Text style={styles.title}>Hasta akışı</Text>
-        <Text style={styles.sub}>
-          Bugün · {live.length} hasta · {done} uğurlandı
-        </Text>
-        <View style={styles.live}>
-          <View style={styles.liveDot} />
-          <Text style={styles.liveText}>Canlı</Text>
-        </View>
-      </View>
-
-      {flash ? (
-        <View style={[styles.flash, flash.error && { backgroundColor: Colors.dangerSoft }]}>
-          <Text style={[styles.flashText, flash.error && { color: Colors.danger }]}>
-            {flash.error ? '' : '✓ '}
-            {flash.text}
-          </Text>
-          {flash.undoId ? (
-            <Pressable onPress={() => undo(flash.undoId!)} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.undo}>Geri al</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
-      <View style={[styles.columns, !wide && styles.columnsNarrow]}>
-        {flowStages.map((stage) => {
-          const items = byStage(stage.key);
-          return (
-            <View key={stage.key} style={[styles.column, !wide && styles.columnNarrow]}>
-              <View style={styles.colHead}>
-                <View style={[styles.dot, { backgroundColor: stage.color }]} />
-                <Text style={styles.colTitle}>{stage.title}</Text>
-                <Text style={[styles.colCount, tabular]}>{items.length}</Text>
-              </View>
-              {items.length === 0 ? <Text style={styles.colEmpty}>Şu an kimse yok</Text> : null}
-              {items.map((a) => {
-                const next = nextFlow(stage.key);
-                const mins = minutesInStage(a);
-                return (
-                  <View key={a.id} style={styles.pcard}>
-                    <Pressable
-                      onPress={() =>
-                        router.push(
-                          a.patientId
-                            ? { pathname: '/hastalar/[id]', params: { id: a.patientId } }
-                            : { pathname: '/takvim/[id]', params: { id: a.id } },
-                        )
-                      }
-                      accessibilityRole="link"
-                      accessibilityLabel={`${a.patientName}, ${startTime(a)}`}
-                      style={({ hovered }) => [styles.pinfo, hovered && { opacity: 0.8 }]}>
-                      <View style={styles.prow}>
-                        <Text style={styles.pname} numberOfLines={1}>
-                          {a.patientName}
-                        </Text>
-                        <Text style={[styles.ptime, tabular]}>{startTime(a)}</Text>
-                      </View>
-                      <Text style={styles.pwhat} numberOfLines={1}>
-                        {a.clinical?.procedure ?? visitTypeLabels[a.visitType]} · {a.chairName}
-                      </Text>
-                      {stage.key !== 'gelecek' && mins > 0 ? (
-                        <Text
-                          style={[
-                            styles.pwait,
-                            tabular,
-                            {
-                              color:
-                                stage.key === 'bekleme' && mins >= 10 ? Colors.danger : stage.color,
-                            },
-                          ]}>
-                          {stage.key === 'bekleme'
-                            ? `${mins} dk bekliyor`
-                            : stage.key === 'koltukta'
-                              ? `Koltukta ${mins} dk`
-                              : `Seans bitti · ${mins} dk önce`}
-                        </Text>
-                      ) : a.status === 'bekliyor' ? (
-                        <Text style={[styles.pwait, { color: Colors.warning }]}>
-                          Teyit bekliyor
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                    {stage.key === 'odeme' && nextByAppt.get(a.id) ? (
-                      <View style={styles.nextVisit}>
-                        <Text style={styles.nextVisitLabel}>Sonraki seans</Text>
-                        <Text style={styles.nextVisitText} numberOfLines={2}>
-                          {nextVisitSummary(nextByAppt.get(a.id)!)}
-                        </Text>
-                        {can('randevu.yaz') && a.patientId ? (
-                          <Pressable
-                            onPress={() =>
-                              router.push({
-                                pathname: '/takvim/yeni',
-                                params: {
-                                  patientId: a.patientId!,
-                                  sonraki: nextByAppt.get(a.id)!.id,
-                                },
-                              })
-                            }
-                            accessibilityRole="button"
-                            style={({ pressed, hovered }) => [
-                              styles.nextVisitBtn,
-                              (pressed || hovered) && { opacity: 0.85 },
-                            ]}>
-                            <Text style={styles.nextVisitBtnText}>Randevu ver</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    ) : null}
-                    {canMove && next ? (
-                      <Pressable
-                        onPress={() => onAdvance(a)}
-                        disabled={busy === a.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${a.patientName}: ${next.label}`}
-                        style={({ pressed, hovered }) => [
-                          styles.pbtn,
-                          stage.key === 'bekleme' && styles.pbtnPrimary,
-                          (pressed || hovered) && { opacity: 0.85 },
-                        ]}>
-                        {busy === a.id ? (
-                          <ActivityIndicator size="small" color={Colors.primary} />
-                        ) : (
-                          <Text
-                            style={[
-                              styles.pbtnText,
-                              stage.key === 'bekleme' && { color: '#FFFFFF' },
-                            ]}>
-                            {next.label}
-                          </Text>
-                        )}
-                      </Pressable>
-                    ) : null}
-                  </View>
-                );
-              })}
-            </View>
-          );
-        })}
-      </View>
-      {arriving ? (
-        <ArrivalHealthSheet
-          appointment={arriving}
-          onClose={() => setArriving(null)}
-          onDone={arrivalDone}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-type InboxItem = {
+export type InboxItem = {
   key: string;
+  /** onay: kişinin yanıtını bekleyen iş; hatirlatma: gözden kaçmaması gereken durum */
+  kind: 'onay' | 'hatirlatma';
+  /** Kaç kişi/kayıt (şeritteki sayaç için) */
+  n: number;
   icon: IconName;
   tone: 'danger' | 'warning' | 'primary' | 'blue';
   title: string;
@@ -281,6 +38,8 @@ type InboxItem = {
   people?: InboxPatient[];
   /** Alt satır kırmızı (ör. geciken görev) */
   subDanger?: boolean;
+  /** Yalnızca bilgi (izin yanıtı): görülünce düşer */
+  leaveId?: string;
   /** Kişiye tıklayınca açılacak sayfa (varsayılan: hasta sayfası) */
   personHref?: (p: InboxPatient) => Href;
 };
@@ -292,8 +51,10 @@ const toneStyle = {
   blue: { bg: '#E6EEFB', fg: '#1E4FBF' },
 };
 
-export function WorkInbox() {
-  const router = useRouter();
+const ONAY_KEYS = new Set(['anamnez', 'izin-onay', 'talep']);
+
+/** Giriş yapan kişinin yetkisine göre bekleyen işler */
+export function useInboxItems() {
   const { data, loading } = useWorkInbox();
   const { member, can } = useClinicSession();
   const { data: tasks } = useTasks();
@@ -303,9 +64,15 @@ export function WorkInbox() {
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
-    item: Omit<InboxItem, 'title'> & { title: (n: number) => string },
+    item: Omit<InboxItem, 'title' | 'kind' | 'n'> & { title: (n: number) => string },
   ) => {
-    if (n && n > 0) items.push({ ...item, title: item.title(n) });
+    if (n && n > 0)
+      items.push({
+        ...item,
+        kind: ONAY_KEYS.has(item.key) ? 'onay' : 'hatirlatma',
+        n,
+        title: item.title(n),
+      });
   };
   const today = todayKey();
   // "Anamnezi doğrula" görevleri ayrı satırda (hasta adlarıyla) gösterilir
@@ -353,6 +120,9 @@ export function WorkInbox() {
   for (const l of leaveInbox.decided) {
     items.push({
       key: `izin-yanit-${l.id}`,
+      kind: 'hatirlatma',
+      leaveId: l.id,
+      n: 1,
       icon: 'airplane-outline',
       tone: l.status === 'onaylandi' ? 'primary' : 'danger',
       title: `İzin talebiniz ${l.status === 'onaylandi' ? 'onaylandı' : 'reddedildi'}`,
@@ -461,28 +231,64 @@ export function WorkInbox() {
     href: '/stok',
   });
 
+  // Onaylar önce, sonra hatırlatmalar
+  items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'onay' ? -1 : 1));
+  return { items, loading };
+}
+
+/** Ana Sayfa şeridi: bekleyen iş yoksa hiç görünmez */
+export function InboxStrip() {
+  const router = useRouter();
+  const { items } = useInboxItems();
+  if (items.length === 0) return null;
+  const approvals = items.filter((i) => i.kind === 'onay').reduce((t, i) => t + i.n, 0);
+  const reminders = items.filter((i) => i.kind === 'hatirlatma').length;
+  const urgent = items.some((i) => i.tone === 'danger' || i.subDanger);
+  const accent = urgent ? Colors.danger : approvals > 0 ? Colors.warning : Colors.primary;
+  const soft = urgent ? Colors.dangerSoft : approvals > 0 ? Colors.warningSoft : Colors.primarySoft;
+  const parts = [
+    approvals > 0 ? `${approvals} onay` : null,
+    reminders > 0 ? `${reminders} hatırlatma` : null,
+  ].filter(Boolean);
+  const summary = `${parts.join(' · ')} bekliyor`;
+  return (
+    <Pressable
+      onPress={() => router.push('/hatirlatmalar')}
+      accessibilityRole="button"
+      accessibilityLabel={`Onay ve Hatırlatmalar: ${summary}`}
+      style={({ hovered, pressed }) => [
+        styles.strip,
+        { borderLeftColor: accent },
+        (hovered || pressed) && { backgroundColor: '#FAFBFA' },
+      ]}>
+      <View style={[styles.stripIcon, { backgroundColor: soft }]}>
+        <Ionicons name="notifications-outline" size={21} color={accent} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.stripTitle} numberOfLines={1}>
+          Onay ve Hatırlatmalar
+        </Text>
+        <Text style={styles.stripSub} numberOfLines={1}>
+          {summary}
+        </Text>
+      </View>
+      <View style={styles.badge}>
+        <Text style={[styles.badgeText, tabular]}>{approvals + reminders}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+    </Pressable>
+  );
+}
+
+/** Onay ve Hatırlatmalar ekranındaki liste */
+export function InboxList({ items }: { items: InboxItem[] }) {
+  const router = useRouter();
   return (
     <View style={styles.card}>
-      <View style={styles.head}>
-        <Text style={styles.title}>İş kutusu</Text>
-        {items.length > 0 ? (
-          <View style={styles.badge}>
-            <Text style={[styles.badgeText, tabular]}>{items.length}</Text>
-          </View>
-        ) : null}
-        <Text style={[styles.sub, { marginLeft: 'auto' }]}>Sistem sizin için topladı</Text>
-      </View>
-      {loading && items.length === 0 ? <ActivityIndicator color={Colors.primary} /> : null}
-      {!loading && items.length === 0 ? (
-        <View style={styles.allGood}>
-          <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-          <Text style={styles.allGoodText}>Her şey yolunda; bekleyen iş yok.</Text>
-        </View>
-      ) : null}
-      {items.map((it) => {
+      {items.map((it, i) => {
         const t = toneStyle[it.tone];
         return (
-          <View key={it.key} style={styles.inboxItem}>
+          <View key={it.key} style={[styles.inboxItem, i === 0 && { borderTopWidth: 0 }]}>
             <Pressable
               onPress={() => router.push(it.href)}
               accessibilityRole="link"
@@ -554,109 +360,45 @@ const dayLabel = (local: string) => {
 };
 
 const styles = StyleSheet.create({
-  nextVisit: {
-    gap: 4,
-    marginTop: 6,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: '#EEF2FB',
-  },
-  nextVisitLabel: { fontSize: 11, fontWeight: '700', color: '#1E4FBF', textTransform: 'uppercase' },
-  nextVisitText: { fontSize: 12, color: Colors.text },
-  nextVisitBtn: {
-    alignSelf: 'flex-start',
-    marginTop: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 7,
-    backgroundColor: '#1E4FBF',
-  },
-  nextVisitBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Spacing.lg,
-    gap: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
-  title: { fontSize: 18, fontFamily: Fonts.headingSemi, color: Colors.text },
-  sub: { fontSize: 12, color: Colors.textSecondary },
-  live: {
-    marginLeft: 'auto',
+  strip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.primarySoft,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.primary },
-  liveText: { fontSize: 12, fontFamily: Fonts.bodySemi, color: Colors.primaryDeep },
-  flash: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: Colors.ink,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-  },
-  flashText: { flex: 1, fontSize: 14, color: '#FFFFFF' },
-  undo: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.mint },
-  columns: { flexDirection: 'row', gap: Spacing.md },
-  columnsNarrow: { flexDirection: 'column' },
-  column: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    padding: 10,
-    gap: 8,
-    minHeight: 180,
-  },
-  columnNarrow: { minHeight: 0 },
-  colHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  colTitle: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
-  colCount: { marginLeft: 'auto', fontSize: 12, color: Colors.textSecondary },
-  colEmpty: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', paddingVertical: 14 },
-  pcard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
     borderWidth: 1,
+    borderLeftWidth: 4,
     borderColor: Colors.border,
-    padding: 10,
-    gap: 8,
+    backgroundColor: Colors.surface,
   },
-  pinfo: { gap: 3 },
-  prow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pname: { flex: 1, fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
-  ptime: { fontSize: 12, color: Colors.textSecondary },
-  pwhat: { fontSize: 12, color: '#3B4954' },
-  pwait: { fontSize: 11, fontFamily: Fonts.bodySemi },
-  pbtn: {
-    minHeight: 36,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#D6DDDA',
+  stripIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
   },
-  pbtnPrimary: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  pbtnText: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
+  stripTitle: { fontSize: 16, fontFamily: Fonts.heading, color: Colors.text },
+  stripSub: { fontSize: 13, color: Colors.textSecondary },
   badge: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.danger,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 1,
   },
-  badgeText: { fontSize: 12, fontFamily: Fonts.bodyBold, color: '#FFFFFF' },
-  allGood: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  allGoodText: { fontSize: 14, color: Colors.textSecondary },
+  badgeText: { fontSize: 13, fontFamily: Fonts.bodyBold, color: '#FFFFFF' },
   inboxItem: { borderTopWidth: 1, borderTopColor: '#F0F3F2', paddingBottom: 4 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 52, paddingBottom: 8 },
   person: {

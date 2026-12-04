@@ -35,7 +35,7 @@ export interface AppointmentRepository {
 
 const SELECT =
   'id, patient_id, doctor_member_id, chair_id, starts_at, ends_at, visit_type, status, desk_note, created_at, ' +
-  'arrived_at, seated_at, finished_at, checked_out_at, ' +
+  'arrived_at, seated_at, finished_at, checked_out_at, called_at, ' +
   'patients(first_name, last_name), clinic_members(display_name), chairs(name), ' +
   'appointment_clinical(procedure, tooth, clinical_note)';
 
@@ -55,6 +55,7 @@ type Row = {
   seated_at: string | null;
   finished_at: string | null;
   checked_out_at: string | null;
+  called_at: string | null;
   patients: { first_name: string; last_name: string } | null;
   clinic_members: { display_name: string } | null;
   chairs: { name: string } | null;
@@ -94,6 +95,7 @@ function toAppointment(r: Row): Appointment {
     seatedAt: r.seated_at ?? undefined,
     finishedAt: r.finished_at ?? undefined,
     checkedOutAt: r.checked_out_at ?? undefined,
+    calledAt: r.called_at ?? undefined,
   };
 }
 

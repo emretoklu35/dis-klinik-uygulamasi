@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/ui';
+import { useHomeBack } from '@/hooks/use-home-back';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import {
   defaultRange,
@@ -42,6 +43,7 @@ function duration(min: number) {
 }
 
 export default function DoctorPerformanceReport() {
+  const { backOptions } = useHomeBack();
   const router = useRouter();
   const { can } = useClinicSession();
   const all = can('rapor.oku');
@@ -85,6 +87,7 @@ export default function DoctorPerformanceReport() {
 
   return (
     <Screen inStack>
+      <Stack.Screen options={backOptions} />
       <RangeButton range={range} onChange={setRange} />
       <Text style={rs.small}>
         {all

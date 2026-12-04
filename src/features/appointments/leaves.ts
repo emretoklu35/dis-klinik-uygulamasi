@@ -83,13 +83,15 @@ export type StaffLeave = {
   requestedBy: string;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** Talep sahibi yanıtı Onay ve Hatırlatmalar'da gördü */
+  seenAt: string | null;
   createdAt: string;
 };
 /** Eski ad: hekim izinleri tüm ekibe genişledi */
 export type DoctorLeave = StaffLeave;
 
 const COLUMNS =
-  'id, member_id, first_day, last_day, starts, ends, half, day_count, reason, note, status, decision_note, requested_by, decided_by, decided_at, created_at';
+  'id, member_id, first_day, last_day, starts, ends, half, day_count, reason, note, status, decision_note, requested_by, decided_by, decided_at, seen_at, created_at';
 
 type Row = {
   id: string;
@@ -107,6 +109,7 @@ type Row = {
   requested_by: string;
   decided_by: string | null;
   decided_at: string | null;
+  seen_at: string | null;
   created_at: string;
 };
 
@@ -126,6 +129,7 @@ const toLeave = (r: Row): DoctorLeave => ({
   requestedBy: r.requested_by,
   decidedBy: r.decided_by,
   decidedAt: r.decided_at,
+  seenAt: r.seen_at,
   createdAt: r.created_at,
 });
 
@@ -190,6 +194,7 @@ export async function fetchTeamLeaves(clinicId: string, fromKey: string, toKey: 
       requested_by: '',
       decided_by: null,
       decided_at: null,
+      seen_at: null,
       created_at: '',
     }),
   );
@@ -265,6 +270,13 @@ export type AffectedAppointment = {
  * İş kutusu: yönetimin yanıtlayacağı talep sayısı ve onaylı izne denk gelen
  * (yeni saat verilmesi gereken) yaklaşan randevular.
  */
+/** İzin yanıtları görüldü: Onay ve Hatırlatmalar'dan düşer */
+export async function markLeavesSeen(ids: string[]) {
+  if (ids.length === 0) return;
+  const { error } = await supabase.rpc('mark_leaves_seen', { p_ids: ids });
+  if (error) throw toAppError(error, 'Bildirim güncellenemedi.');
+}
+
 export function useLeaveInbox() {
   const { clinic, can, doctors, member, roles } = useClinicSession();
   const canDecide = can('klinik.yonet');
@@ -281,7 +293,7 @@ export function useLeaveInbox() {
     const leaves = (data ?? []).map(toLeave);
     const doctorIds = new Set(doctors.map((d) => d.id));
     const pending = canDecide ? leaves.filter((l) => l.status === 'bekliyor').length : 0;
-    // Hekime: son 3 günde yönetimin yanıtladığı kendi talepleri
+    // Kişiye: son 3 günde yönetimin yanıtladığı, henüz görmediği kendi talepleri
     const since = Date.now() - 3 * 864e5;
     const decided = leaves.filter(
       (l) =>
@@ -289,6 +301,7 @@ export function useLeaveInbox() {
         l.requestedBy === member.id &&
         l.decidedBy !== member.id &&
         l.status !== 'bekliyor' &&
+        !l.seenAt &&
         !!l.decidedAt &&
         Date.parse(l.decidedAt) >= since,
     );

@@ -1652,6 +1652,26 @@ isOneToOne: false
 "claim_device_pairing":
 { Args: { "p_code": string,"p_user": string }; Returns: string
                            },
+"clinic_activity":
+{ Args: { "p_clinic": string,"p_since": string,"p_until": string }; Returns: {
+              "actor_user_id": string | null,
+"amount": number | null,
+"category": string | null,
+"clinic_id": string | null,
+"detail": string | null,
+"event": string | null,
+"id": string | null,
+"occurred_at": string | null,
+"patient_id": string | null,
+"patient_name": string | null,
+"title": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "activity_feed"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "close_cash_day":
 { Args: { "p_clinic": string,"p_counted": number,"p_day": string,"p_note": string }; Returns: string
                            },

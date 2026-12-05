@@ -287,14 +287,23 @@ const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
   },
   {
     role: 'hekim',
-    keys: ['takvimim', 'hastalar', 'gorevVer', 'performans', 'izin', 'stok', 'mesai'],
+    keys: ['takvimim', 'hastalar', 'gorevVer', 'performans', 'izin', 'stok', 'mesai', 'aktivite'],
   },
   {
     role: 'resepsiyonist',
-    keys: ['yeniRandevu', 'yeniHasta', 'aranacaklar', 'online', 'kasa', 'izin', 'mesai'],
+    keys: [
+      'yeniRandevu',
+      'yeniHasta',
+      'aranacaklar',
+      'online',
+      'kasa',
+      'izin',
+      'mesai',
+      'aktivite',
+    ],
   },
-  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'izin', 'mesai'] },
-  { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'izin', 'mesai'] },
+  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'izin', 'mesai', 'aktivite'] },
+  { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'izin', 'mesai', 'aktivite'] },
 ];
 
 /** Hızlı İşlemler bağlantısına `geri=ana` eklenir: açılan sayfanın geri oku Ana Sayfa'ya döner */

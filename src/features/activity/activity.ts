@@ -1,7 +1,8 @@
 /**
  * Aktivite akışı: klinikte kim, ne zaman, ne yaptı.
- * Veri veritabanındaki activity_feed görünümünden gelir; her olay kaynağının RLS kuralına
- * tabidir (herkes yalnızca görmeye yetkili olduğu olayları görür).
+ * Veri clinic_activity fonksiyonundan gelir: tüm ekip klinikte ne yapıldığını görür; ödemelerde
+ * hasta adı ve tutar yalnızca tüm ödemeleri görenlere (odeme.tumu) gelir, not metinleri not
+ * okuma yetkisine bağlıdır.
  */
 
 import type Ionicons from '@expo/vector-icons/Ionicons';
@@ -157,6 +158,9 @@ function describe(r: Row): Pick<Activity, 'sentence' | 'lead' | 'details'> {
     case 'seans_kapatildi':
       return { sentence: 'için seans kapatıldı', details: detail ? [detail] : [] };
     case 'ucret_eklendi':
+      // Hasta adı ve tutar yalnızca tüm ödemeleri görenlere gelir
+      if (!r.patient_id)
+        return { lead: 'Hasta hesabına ücret eklendi', sentence: '', details: [title] };
       return {
         sentence: 'hesabına ücret eklendi',
         details: [
@@ -164,6 +168,12 @@ function describe(r: Row): Pick<Activity, 'sentence' | 'lead' | 'details'> {
         ],
       };
     case 'odeme_alindi':
+      if (!r.patient_id)
+        return {
+          lead: 'Ödeme alındı',
+          sentence: '',
+          details: [methodLabels[title as PaymentMethod] ?? title],
+        };
       return {
         sentence: 'ödeme yaptı',
         details: [
@@ -200,14 +210,11 @@ function describe(r: Row): Pick<Activity, 'sentence' | 'lead' | 'details'> {
 export const activityRepository = {
   async list(clinicId: string, sinceIso: string): Promise<Activity[]> {
     const [rows, members] = await Promise.all([
-      supabase
-        .from('activity_feed')
-        .select('*')
-        .eq('clinic_id', clinicId)
-        .gte('occurred_at', sinceIso)
-        .lte('occurred_at', new Date(Date.now() + 60_000).toISOString())
-        .order('occurred_at', { ascending: false })
-        .limit(400),
+      supabase.rpc('clinic_activity', {
+        p_clinic: clinicId,
+        p_since: sinceIso,
+        p_until: new Date(Date.now() + 60_000).toISOString(),
+      }),
       supabase.from('clinic_members').select('user_id, display_name').eq('clinic_id', clinicId),
     ]);
     const names = new Map((members.data ?? []).map((m) => [m.user_id, m.display_name]));

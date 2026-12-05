@@ -259,6 +259,12 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Şifre yenileme: bağlantı yerine 6 haneli kod gönderilir (uygulama kodu kendisi doğrular;
+# telefonda ve webde derin bağlantı gerekmez). Bulutta aynı şablon panelden girilmeli.
+[auth.email.template.recovery]
+subject = "Dentumi şifre yenileme kodunuz"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

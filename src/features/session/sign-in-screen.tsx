@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DentumiLogo } from '@/components/brand';
@@ -7,6 +15,7 @@ import { Button, Card, TextField } from '@/components/ui';
 import { PairDeviceScreen } from '@/features/attendance/kiosk-screen';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
+import { ForgotPasswordScreen } from './forgot-password-screen';
 import { useSession } from './session-context';
 
 export function SignInScreen() {
@@ -16,6 +25,7 @@ export function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   const submit = async () => {
     if (!email.trim() || !password) {
@@ -34,6 +44,17 @@ export function SignInScreen() {
 
   // Resepsiyon tableti: kimsenin şifresi girilmeden, eşleştirme koduyla kurulur
   if (pairing) return <PairDeviceScreen onCancel={() => setPairing(false)} />;
+  if (forgot)
+    return (
+      <ForgotPasswordScreen
+        initialEmail={email}
+        onDone={() => {
+          setForgot(false);
+          setPassword('');
+          setError(null);
+        }}
+      />
+    );
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -75,6 +96,13 @@ export function SignInScreen() {
                 onPress={submit}
                 disabled={busy}
               />
+              <Pressable
+                onPress={() => setForgot(true)}
+                disabled={busy}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.forgot, pressed && { opacity: 0.6 }]}>
+                <Text style={styles.forgotText}>Şifremi unuttum</Text>
+              </Pressable>
             </Card>
 
             <Button
@@ -109,6 +137,8 @@ const styles = StyleSheet.create({
   brand: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm },
   subtitle: { fontSize: 15, color: Colors.textSecondary },
   error: { fontSize: 14, color: Colors.danger },
+  forgot: { alignSelf: 'center', paddingVertical: Spacing.xs },
+  forgotText: { fontSize: 14, fontWeight: '600', color: Colors.primary },
   devNote: {
     backgroundColor: Colors.primarySoft,
     borderRadius: Radius.md,

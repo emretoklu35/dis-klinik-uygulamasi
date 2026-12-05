@@ -206,7 +206,7 @@ export default function ActivityScreen() {
           ) : null}
 
           <Text style={styles.scope}>
-            Son {days} gün · yalnızca görmeye yetkili olduğunuz kayıtlar gösterilir.
+            Son {days} gün · klinikteki tüm hareketler. Ödeme tutarlarını yalnızca yetkililer görür.
           </Text>
 
           {error ? (

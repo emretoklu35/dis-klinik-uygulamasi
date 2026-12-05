@@ -162,6 +162,7 @@ export default function SettingsScreen() {
     showClinic ? 'clinic' : null,
     showPlans ? 'plans' : null,
     showAnamnez ? 'anamnez' : null,
+    showAnamnez ? 'onam' : null,
     showTeam ? 'users' : null,
     'files',
     can('mesai.yonet') ? 'kiosk' : null,
@@ -312,6 +313,15 @@ export default function SettingsScreen() {
                 subtitle="Form yenileme süresi ve büyük işlem kontrolü"
                 onPress={() => router.push('/ayarlar/anamnez')}
                 last={lastClinicRow === 'anamnez'}
+              />
+            ) : null}
+            {showAnamnez ? (
+              <SettingRow
+                icon="document-text-outline"
+                title="Onam Kuralları"
+                subtitle="Hangi işlemler imzalı tedavi onamı ister"
+                onPress={() => router.push('/ayarlar/onam')}
+                last={lastClinicRow === 'onam'}
               />
             ) : null}
             {showTeam ? (

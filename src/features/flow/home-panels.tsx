@@ -10,6 +10,7 @@ import { type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { useConsentInbox } from '@/features/consent/consent';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
 import { leaveRangeLabel, useLeaveInbox } from '@/features/appointments/leaves';
@@ -61,6 +62,7 @@ export function useInboxItems() {
   const { data: people } = useInboxPatients();
   const { data: pendingAnamnesis } = usePendingAnamnesis();
   const { data: leaveInbox } = useLeaveInbox();
+  const { data: consent } = useConsentInbox();
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
@@ -184,6 +186,34 @@ export function useInboxItems() {
     cta: 'Hastalar',
     href: '/hastalar',
     people: people.anamnez,
+  });
+  const consentWaiting = consent.find((c) => c.waiting);
+  const consentProceeded = consent.filter((c) => c.proceeded).length;
+  const tomorrow = addDays(today, 1);
+  const consentSoon = consent.filter((c) => c.start && c.start.slice(0, 10) <= tomorrow).length;
+  add(consent.length, {
+    key: 'onam',
+    icon: 'document-text-outline',
+    tone: consentWaiting || consentProceeded ? 'danger' : 'warning',
+    title: (n) => `${n} hastanın tedavi onamı eksik`,
+    sub: consentWaiting
+      ? `Onam bekleniyor: ${consentWaiting.name} · şimdi imzalatıp yükleyin`
+      : consentProceeded > 0
+        ? `${consentProceeded} hastada işleme onamsız başlandı · imzalı formu yükleyin`
+        : consentSoon > 0
+          ? `${consentSoon} tanesinin randevusu bugün/yarın · ${consent[0].items}`
+          : `${consent[0]?.items ?? ''} · imzalatıp "Belgeler"den yükleyin`,
+    subDanger: !!consentWaiting || consentProceeded > 0 || consentSoon > 0,
+    cta: 'İlk hastayı aç',
+    href: {
+      pathname: '/hastalar/[id]',
+      params: { id: consent[0]?.patientId ?? '', belge: 'tedavi_onam' },
+    },
+    people: consent,
+    personHref: (p) => ({
+      pathname: '/hastalar/[id]',
+      params: { id: p.patientId, belge: 'tedavi_onam' },
+    }),
   });
   add(data.requests, {
     key: 'talep',

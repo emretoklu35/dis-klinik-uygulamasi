@@ -31,7 +31,7 @@ export const documentKinds: Record<DocumentKind, { label: string; hint: string; 
     },
     tedavi_onam: {
       label: 'Tedavi onam formu',
-      hint: 'İmplant, çekim, kanal gibi işlemler için imzalı onam.',
+      hint: 'İmzalı onam; hangi plan işlemleri için olduğunu seçin.',
       health: false,
     },
     diger: { label: 'Diğer belge', hint: 'Sevk yazısı, rapor vb.', health: false },
@@ -121,6 +121,8 @@ export const documentsRepository = {
       title?: string;
       note?: string;
       pages: NewPage[];
+      /** Tedavi onamı: hangi plan işlemleri için */
+      treatmentIds?: string[];
     },
     onProgress?: (done: number, total: number) => void,
   ) {
@@ -153,6 +155,8 @@ export const documentsRepository = {
       p_title: (input.title?.trim() || null) as string,
       p_note: (input.note?.trim() || null) as string,
       p_paths: paths,
+      p_treatments:
+        input.kind === 'tedavi_onam' && input.treatmentIds?.length ? input.treatmentIds : undefined,
     });
     if (error) throw toAppError(error, 'Sayfalar yüklendi ama belge kaydedilemedi.');
   },

@@ -353,17 +353,87 @@ isOneToOne: false
                   ]
                 },"clinics": {
                   Row: {
-                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
+                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Update: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Relationships: [
                     
+                  ]
+                },"consent_links": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"document_id": string,"treatment_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"document_id": string,"treatment_id": string
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"document_id"?: string,"treatment_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_links_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "consent_links_document_id_fkey"
+      columns: ["document_id"]
+isOneToOne: false
+      referencedRelation: "patient_documents"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "consent_links_treatment_id_fkey"
+      columns: ["treatment_id"]
+isOneToOne: false
+      referencedRelation: "treatments"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"consent_overrides": {
+                  Row: {
+                    "appointment_id": string,"clinic_id": string,"created_at": string,"created_by": string,"id": string,"patient_id": string,"reason": string,"treatment_ids": (string)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "appointment_id": string,"clinic_id": string,"created_at"?: string,"created_by": string,"id"?: string,"patient_id": string,"reason": string,"treatment_ids": (string)[]
+                  }
+                  Update: {
+                    "appointment_id"?: string,"clinic_id"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"patient_id"?: string,"reason"?: string,"treatment_ids"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_overrides_appointment_id_fkey"
+      columns: ["appointment_id"]
+isOneToOne: false
+      referencedRelation: "appointments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "consent_overrides_clinic_id_created_by_fkey"
+      columns: ["clinic_id","created_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "consent_overrides_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "consent_overrides_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    }
                   ]
                 },"doctor_commissions": {
                   Row: {
@@ -1605,13 +1675,18 @@ isOneToOne: false
 { Args: { "p_in": string,"p_member": string,"p_out": string,"p_reason": string }; Returns: string
                            },
 "add_patient_document":
-{ Args: { "p_clinic": string,"p_document": string,"p_kind": string,"p_note": string,"p_paths": (string)[],"p_patient": string,"p_signed_on": string,"p_title": string }; Returns: string
+{ Args: { "p_clinic": string,"p_document": string,"p_kind": string,"p_note": string,"p_paths": (string)[],"p_patient": string,"p_signed_on": string,"p_title": string,"p_treatments"?: (string)[] }; Returns: string
                            },
 "add_treatment_expense":
 { Args: { "p_amount_original": number,"p_currency": string,"p_description": string,"p_lab": string,"p_lab_name": string,"p_rate": number,"p_treatment": string }; Returns: string
                            },
 "apply_plan_discount":
 { Args: { "p_mode": string,"p_plan": string,"p_treatments": (string)[],"p_value": number }; Returns: undefined
+                           },
+"appointment_consent_missing":
+{ Args: { "p_appointment": string }; Returns: {
+              "procedure": string,"tooth": string,"treatment_id": string
+            }[]
                            },
 "approve_medical":
 { Args: { "p_patient": string }; Returns: undefined
@@ -1677,6 +1752,16 @@ isOneToOne: false
                            },
 "close_visit":
 { Args: { "p": Json,"p_appointment": string }; Returns: string
+                           },
+"consent_candidates":
+{ Args: { "p_patient": string }; Returns: {
+              "covered": boolean,"kind": Database["public"]['Enums']["treatment_kind"],"next_start": string,"procedure": string,"tooth": string,"treatment_id": string
+            }[]
+                           },
+"consent_inbox":
+{ Args: { "p_clinic": string }; Returns: {
+              "items": string,"next_start": string,"patient_id": string,"patient_name": string,"proceeded": boolean,"waiting": boolean
+            }[]
                            },
 "copy_treatment_plan":
 { Args: { "p_plan": string,"p_title": string }; Returns: string
@@ -1766,6 +1851,9 @@ isOneToOne: false
               "due_date": string,"full_name": string,"last_visit": string,"patient_id": string,"phone": string,"sms_ok": boolean,"whatsapp_ok": boolean
             }[]
                            },
+"record_consent_override":
+{ Args: { "p_appointment": string,"p_reason": string,"p_treatments": (string)[] }; Returns: string
+                           },
 "record_health_check":
 { Args: { "p_appointment": string,"p_changed": boolean,"p_note": string,"p_patient": string,"p_source": string }; Returns: string
                            },
@@ -1831,6 +1919,9 @@ isOneToOne: false
                            },
 "set_commission_rate":
 { Args: { "p_member": string,"p_rate": number }; Returns: undefined
+                           },
+"set_consent_settings":
+{ Args: { "p_check": boolean,"p_clinic": string,"p_kinds": (Database["public"]['Enums']["treatment_kind"])[] }; Returns: undefined
                            },
 "set_discount_limit":
 { Args: { "p_clinic": string,"p_pct": number }; Returns: undefined

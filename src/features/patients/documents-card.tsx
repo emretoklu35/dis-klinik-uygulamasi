@@ -5,7 +5,7 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -30,8 +30,13 @@ import {
   type NewPage,
   type PatientDocument,
 } from '@/features/patients/documents';
+import {
+  fetchConsentCandidates,
+  treatmentLabel,
+  type ConsentCandidate,
+} from '@/features/consent/consent';
 import { useClinicSession } from '@/features/session/session-context';
-import { formatDateInput, parseDateInput, todayKey } from '@/lib/dates';
+import { formatDateInput, formatDayShort, parseDateInput, todayKey } from '@/lib/dates';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -217,6 +222,29 @@ function UploadSheet({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
+  // Tedavi onamı: hangi plan işlemleri için
+  const [candidates, setCandidates] = useState<ConsentCandidate[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (kind !== 'tedavi_onam' || candidates) return;
+    let alive = true;
+    fetchConsentCandidates(patientId)
+      .then((list) => {
+        if (!alive) return;
+        setCandidates(list);
+        // Onamı eksik tek işlem varsa hazır işaretli gelir
+        const open = list.filter((c) => !c.covered);
+        if (open.length === 1) setPicked([open[0].id]);
+      })
+      .catch(() => alive && setCandidates([]));
+    return () => {
+      alive = false;
+    };
+  }, [kind, candidates, patientId]);
+
+  const togglePick = (id: string) =>
+    setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
 
   const pick = async (from: 'kamera' | 'galeri') => {
     setError(null);
@@ -248,13 +276,25 @@ function UploadSheet({
     if (!pages.length) return setError('En az bir sayfa ekleyin.');
     if (!date) return setError('İmza tarihini GG.AA.YYYY biçiminde girin.');
     if (date > todayKey()) return setError('İmza tarihi ileri bir gün olamaz.');
+    const consentFor =
+      kind === 'tedavi_onam' ? (candidates ?? []).filter((c) => picked.includes(c.id)) : [];
+    if (kind === 'tedavi_onam' && candidates?.length && !consentFor.length)
+      return setError('Onamın hangi işlem için olduğunu seçin.');
     setError(null);
     setProgress(`Yükleniyor 0/${pages.length}`);
     try {
       await documentsRepository.upload(
         clinic.id,
         patientId,
-        { kind, signedOn: date, title, note, pages },
+        {
+          kind,
+          signedOn: date,
+          // Başlık boşsa seçilen işlemlerden (ör. "İmplant · 36")
+          title: title.trim() || consentFor.map(treatmentLabel).join(', ').slice(0, 120),
+          note,
+          pages,
+          treatmentIds: consentFor.map((c) => c.id),
+        },
         (d, t) => setProgress(`Yükleniyor ${d}/${t}`),
       );
       onSaved();
@@ -293,6 +333,53 @@ function UploadSheet({
           </View>
           <Text style={styles.meta}>{documentKinds[kind].hint}</Text>
         </View>
+
+        {kind === 'tedavi_onam' ? (
+          <View style={{ gap: Spacing.sm }}>
+            <Text style={styles.label}>Hangi işlem için?</Text>
+            {candidates === null ? (
+              <ActivityIndicator color={Colors.primary} style={{ alignSelf: 'flex-start' }} />
+            ) : candidates.length === 0 ? (
+              <Text style={styles.meta}>
+                Uygulanan tedavi planında onam isteyen işlem yok. Belge yine de kaydedilir.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.meta}>
+                  Tedavi planındaki onam isteyen işlemler. Tek formda birden fazla işlem varsa
+                  hepsini işaretleyin.
+                </Text>
+                {candidates.map((c) => {
+                  const on = picked.includes(c.id);
+                  return (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => togglePick(c.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      style={[styles.pickItem, on && styles.pickItemOn]}>
+                      <Ionicons
+                        name={on ? 'checkbox' : 'square-outline'}
+                        size={22}
+                        color={on ? Colors.primary : Colors.textMuted}
+                      />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={styles.pickTitle}>{treatmentLabel(c)}</Text>
+                        <Text style={styles.meta}>
+                          {c.covered
+                            ? 'Onamı zaten var'
+                            : c.nextStart
+                              ? `Randevu ${formatDayShort(c.nextStart.slice(0, 10))} ${c.nextStart.slice(11, 16)}`
+                              : 'Onam bekliyor'}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </>
+            )}
+          </View>
+        ) : null}
 
         <View style={{ gap: Spacing.sm }}>
           <Text style={styles.label}>Sayfalar {pages.length ? `· ${pages.length}` : ''}</Text>
@@ -562,6 +649,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pickItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    minHeight: 52,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: '#F3F5F4',
+  },
+  pickItemOn: { backgroundColor: Colors.primarySoft },
+  pickTitle: { fontSize: 15, fontFamily: Fonts.bodySemi, color: Colors.text },
   pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: Spacing.sm },
   viewerBg: {

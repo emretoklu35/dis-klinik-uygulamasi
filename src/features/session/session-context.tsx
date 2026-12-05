@@ -113,6 +113,11 @@ export type ClinicInfo = {
     block: boolean;
     majorKinds: string[];
   };
+  /** Tedavi onamı kuralları (Ayarlar → Onam Kuralları) */
+  consent: {
+    check: boolean;
+    kinds: string[];
+  };
 };
 
 export type StaffRef = { id: string; name: string };
@@ -194,7 +199,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
   const { data: members, error } = await supabase
     .from('clinic_members')
     .select(
-      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds, visit_durations, procedure_durations), member_roles(role)',
+      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds, consent_check, consent_kinds, visit_durations, procedure_durations), member_roles(role)',
     )
     .eq('user_id', userId)
     .eq('status', 'aktif');
@@ -259,6 +264,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
         block: c.anamnez_block,
         majorKinds: c.anamnez_major_kinds ?? [],
       },
+      consent: { check: c.consent_check, kinds: c.consent_kinds ?? [] },
     },
     member: { id: m.id, name: m.display_name },
     roles,

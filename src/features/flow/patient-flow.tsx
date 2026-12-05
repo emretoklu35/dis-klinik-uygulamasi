@@ -16,6 +16,9 @@ import type { Appointment } from '@/features/appointments/types';
 import { startTime } from '@/features/appointments/utils';
 import { useClinicSession } from '@/features/session/session-context';
 
+import { fetchAppointmentConsentMissing, type ConsentTreatment } from '@/features/consent/consent';
+import { ConsentSheet } from '@/features/consent/consent-sheet';
+
 import { ArrivalHealthSheet } from './arrival-health';
 import { callPatient, flowStage, minutesInStage, nextFlow, setFlow, type FlowStage } from './flow';
 
@@ -70,6 +73,13 @@ export function PatientFlow({
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [arriving, setArriving] = useState<Appointment | null>(null);
+  // Koltuğa alma / çağırma öncesi: imzalı tedavi onamı eksikse uyarı
+  const [consentAsk, setConsentAsk] = useState<{
+    a: Appointment;
+    missing: ConsentTreatment[];
+    label: string;
+    go: () => void;
+  } | null>(null);
   const [flash, setFlash] = useState<{ text: string; undoId?: string; error?: boolean } | null>(
     null,
   );
@@ -119,6 +129,22 @@ export function PatientFlow({
     }
   };
 
+  /** Onam kontrolü açıksa ve bu randevuda onamı eksik işlem varsa önce uyarı */
+  const withConsent = async (a: Appointment, label: string, go: () => void) => {
+    if (!clinic.consent.check || !a.patientId) return go();
+    setBusy(a.id);
+    let missing: ConsentTreatment[] = [];
+    try {
+      missing = await fetchAppointmentConsentMissing(a.id);
+    } catch {
+      // Denetlenemezse iş engellenmez
+    }
+    setBusy(null);
+    if (!missing.length) return go();
+    setFlash(null);
+    setConsentAsk({ a, missing, label, go });
+  };
+
   const advance = (a: Appointment) => {
     const stage = flowStage(a);
     const next = nextFlow(stage);
@@ -135,15 +161,22 @@ export function PatientFlow({
       odeme: 'ödemede',
       cikti: 'tamamlandı',
     };
-    run(a.id, () => setFlow(a.id, next.stage), `${a.patientName} → ${titles[next.stage]}`, true);
+    const go = () =>
+      run(a.id, () => setFlow(a.id, next.stage), `${a.patientName} → ${titles[next.stage]}`, true);
+    if (next.stage === 'koltukta') return withConsent(a, next.label, go);
+    go();
   };
 
   const call = (a: Appointment) =>
-    run(a.id, () => callPatient(a.id), `${a.patientName} çağrıldı · resepsiyona iletildi`);
+    withConsent(a, 'Çağır', () =>
+      run(a.id, () => callPatient(a.id), `${a.patientName} çağrıldı · resepsiyona iletildi`),
+    );
   const cancelCall = (a: Appointment) =>
     run(a.id, () => callPatient(a.id, true), `${a.patientName} için çağrı geri alındı`);
   const direct = (a: Appointment) =>
-    run(a.id, () => setFlow(a.id, 'koltukta'), `${a.patientName} → ${a.chairName}`, true);
+    withConsent(a, 'Koltuğa al', () =>
+      run(a.id, () => setFlow(a.id, 'koltukta'), `${a.patientName} → ${a.chairName}`, true),
+    );
 
   const undo = async (id: string) => {
     setFlash(null);
@@ -385,6 +418,31 @@ export function PatientFlow({
           );
         })}
       </View>
+
+      {consentAsk ? (
+        <ConsentSheet
+          appointmentId={consentAsk.a.id}
+          patientName={consentAsk.a.patientName}
+          missing={consentAsk.missing}
+          isDoctor={isDoctor}
+          proceedLabel={consentAsk.label}
+          onClose={() => setConsentAsk(null)}
+          onRequested={() => {
+            const a = consentAsk.a;
+            setConsentAsk(null);
+            setFlash({
+              text: isDoctor
+                ? `${a.patientName}: onam istendi · resepsiyon/asistan uyarıldı`
+                : `${a.patientName}: önce onam alınacak · Onay ve Hatırlatmalar'da`,
+            });
+          }}
+          onProceed={() => {
+            const go = consentAsk.go;
+            setConsentAsk(null);
+            go();
+          }}
+        />
+      ) : null}
 
       {arriving ? (
         <ArrivalHealthSheet

@@ -561,7 +561,7 @@ export default function PatientDetailScreen() {
                 patientName={fullName(patient)}
                 onChanged={reload}
                 style={gridItem}
-                autoUpload={belge === 'anamnez' ? 'anamnez' : undefined}
+                autoUpload={belge === 'anamnez' || belge === 'tedavi_onam' ? belge : undefined}
               />
             ) : null}
 

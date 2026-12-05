@@ -236,7 +236,14 @@ export const accessLabels: Record<Access, string> = {
   yok: '—',
 };
 
-type CapabilityRow = { label: string; write: string[]; read: string[]; own?: string[] };
+type CapabilityRow = {
+  label: string;
+  write: string[];
+  read: string[];
+  own?: string[];
+  /** Verilirse: bu yetki yoksa tam/görür yerine "kendi" (ör. hekim yalnızca kendi hastaları) */
+  all?: string[];
+};
 
 export const CAPABILITIES: CapabilityRow[] = [
   { label: 'Hasta kimlik ve iletişim', write: ['hasta.temel.yaz'], read: ['hasta.temel.oku'] },
@@ -253,7 +260,12 @@ export const CAPABILITIES: CapabilityRow[] = [
     read: ['rontgen.oku', 'medya.istek.oku'],
   },
   { label: 'Randevular', write: ['randevu.yaz'], read: ['randevu.oku'] },
-  { label: 'Ödeme ve tahsilat', write: ['odeme.yaz'], read: ['odeme.oku'] },
+  {
+    label: 'Ödeme ve tahsilat',
+    write: ['odeme.yaz'],
+    read: ['odeme.oku'],
+    all: ['odeme.tumu'],
+  },
   { label: 'Kasa ve gün sonu', write: ['kasa.kapat'], read: ['kasa.oku'] },
   { label: 'Raporlar', write: [], read: ['rapor.oku'], own: ['rapor.kendi'] },
   { label: 'Stok', write: ['stok.yonet'], read: ['stok.oku'] },
@@ -268,6 +280,8 @@ export const CAPABILITIES: CapabilityRow[] = [
 
 export function accessOf(perms: Set<string> | undefined, row: CapabilityRow): Access {
   if (!perms) return 'yok';
+  const has = (list: string[]) => list.some((p) => perms.has(p));
+  if (row.all && !has(row.all) && (has(row.write) || has(row.read))) return 'kendi';
   if (row.write.some((p) => perms.has(p))) return 'tam';
   if (row.read.some((p) => perms.has(p))) return 'gorur';
   if (row.own?.some((p) => perms.has(p))) return 'kendi';

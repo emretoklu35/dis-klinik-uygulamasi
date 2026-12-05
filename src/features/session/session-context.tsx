@@ -43,6 +43,8 @@ export type Permission =
   | 'medya.yukle'
   | 'medya.istek.oku'
   | 'odeme.oku'
+  /** Tüm hastaların ödemeleri (hekim yalnızca kendi hastalarını görür) */
+  | 'odeme.tumu'
   | 'kasa.oku'
   | 'odeme.yaz'
   | 'fiyat.yaz'

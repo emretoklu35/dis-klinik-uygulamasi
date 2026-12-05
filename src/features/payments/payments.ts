@@ -458,13 +458,19 @@ export const paymentRepository = {
 export function usePatientAccount(patientId: string | undefined) {
   const { clinic, can } = useClinicSession();
   const enabled = can('odeme.oku') && !!patientId;
-  const load = useCallback(
-    () =>
-      enabled
-        ? paymentRepository.getAccount(clinic.id, patientId!)
-        : Promise.resolve<PatientAccount | null>(null),
-    [clinic.id, patientId, enabled],
-  );
+  const all = can('odeme.tumu');
+  const load = useCallback(async (): Promise<PatientAccount | null> => {
+    if (!enabled) return null;
+    // Hekim yalnızca kendi hastasının ödemelerini görür; değilse hesap hiç gösterilmez
+    if (!all) {
+      const { data, error } = await supabase.rpc('can_see_patient_finance', {
+        p_patient: patientId!,
+      });
+      if (error) throw toAppError(error, 'Ödemeler yüklenemedi.');
+      if (!data) return null;
+    }
+    return paymentRepository.getAccount(clinic.id, patientId!);
+  }, [clinic.id, patientId, enabled, all]);
   return useFocusLoad<PatientAccount | null>(load, null, 'Ödemeler yüklenemedi.');
 }
 

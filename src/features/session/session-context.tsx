@@ -151,6 +151,12 @@ type SessionContextValue = {
   state: SessionState;
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  /** Şifremi unuttum: e-postaya 6 haneli kod gönderir */
+  requestPasswordCode: (email: string) => Promise<string | null>;
+  /** Kodu doğrular ve yeni şifreyi kaydeder; başarılıysa kullanıcı giriş yapmış olur */
+  resetPassword: (email: string, code: string, password: string) => Promise<string | null>;
+  /** Şifre yenileme yarıda bırakılırsa (kod doğrulandı ama şifre kaydedilmedi) oturum kapanır */
+  cancelPasswordReset: () => Promise<void>;
   /** Hekim/koltuk listesi gibi klinik bilgisini yeniden yükler. */
   reload: () => void;
 };
@@ -284,6 +290,8 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [authSession, setAuthSession] = useState<Session | null | undefined>(undefined);
   const [version, setVersion] = useState(0);
+  // Şifre yenileme sürerken (kod doğrulandı, yeni şifre henüz kaydedilmedi) uygulama açılmaz
+  const [recovering, setRecovering] = useState(false);
   // Yüklenen klinik oturumu, hangi kullanıcı/yükleme için olduğu bilgisiyle saklanır.
   const [loaded, setLoaded] = useState<{ key: string; state: SessionState } | null>(null);
 
@@ -328,7 +336,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ? { status: 'error', message: supabaseConfigError }
         : authLoading
           ? { status: 'loading' }
-          : !userId
+          : !userId || recovering
             ? { status: 'signedOut' }
             : loaded?.key === loadKey
               ? loaded.state
@@ -337,7 +345,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 loaded && loaded.key.startsWith(`${userId}:`) && loaded.state.status === 'ready'
                 ? loaded.state
                 : { status: 'loading' },
-    [authLoading, userId, loaded, loadKey],
+    [authLoading, userId, loaded, loadKey, recovering],
   );
 
   const signIn = useCallback(async (mail: string, password: string) => {
@@ -352,11 +360,64 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   }, []);
 
+  const requestPasswordCode = useCallback(async (mail: string) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(mail.trim());
+    // Kayıtlı olmayan e-postada da aynı yanıt verilir (kimin hesabı olduğu belli olmasın)
+    if (!error) return null;
+    if (error.status === 429 || /rate limit|seconds/i.test(error.message))
+      return 'Çok sık kod istendi. Biraz bekleyip yeniden deneyin.';
+    return toAppError(error, 'Kod gönderilemedi.').message;
+  }, []);
+
+  const resetPassword = useCallback(
+    async (mail: string, code: string, password: string) => {
+      setRecovering(true);
+      // Kod daha önce doğrulandıysa (ör. şifre kurala uymadığı için yeniden deneniyorsa) atlanır
+      if (!authSession) {
+        const { error } = await supabase.auth.verifyOtp({
+          email: mail.trim(),
+          token: code.trim(),
+          type: 'recovery',
+        });
+        if (error) {
+          setRecovering(false);
+          return /expired|invalid/i.test(error.message)
+            ? 'Kod hatalı ya da süresi dolmuş. Yeni kod isteyebilirsiniz.'
+            : toAppError(error, 'Kod doğrulanamadı.').message;
+        }
+      }
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) {
+        if (/different from the old/i.test(error.message))
+          return 'Yeni şifre eskisiyle aynı olamaz.';
+        if (/weak|least|characters/i.test(error.message))
+          return 'Şifre en az 10 karakter olmalı, harf ve rakam içermeli.';
+        return toAppError(error, 'Şifre kaydedilemedi.').message;
+      }
+      setRecovering(false);
+      return null;
+    },
+    [authSession],
+  );
+
+  const cancelPasswordReset = useCallback(async () => {
+    if (recovering) await supabase.auth.signOut();
+    setRecovering(false);
+  }, [recovering]);
+
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   const value = useMemo(
-    () => ({ state, signIn, signOut, reload }),
-    [state, signIn, signOut, reload],
+    () => ({
+      state,
+      signIn,
+      signOut,
+      requestPasswordCode,
+      resetPassword,
+      cancelPasswordReset,
+      reload,
+    }),
+    [state, signIn, signOut, requestPasswordCode, resetPassword, cancelPasswordReset, reload],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

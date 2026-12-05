@@ -321,7 +321,8 @@ export default function PatientDetailScreen() {
   );
   const showTreatments = treatmentList !== null;
   const showMedia = can('rontgen.oku') || can('medya.yukle') || can('medya.istek.oku');
-  const showPayments = can('odeme.oku');
+  // Hekim yalnızca kendi hastasında görür (hesap yalnızca o zaman yüklenir)
+  const showPayments = can('odeme.oku') && (can('odeme.tumu') || account !== null);
 
   const tabs: { key: TabKey; label: string; count?: number }[] = [
     { key: 'genel', label: 'Genel Bakış' },

@@ -1624,6 +1624,9 @@ isOneToOne: false
 "call_patient":
 { Args: { "p_appointment": string,"p_cancel"?: boolean }; Returns: undefined
                            },
+"can_see_patient_finance":
+{ Args: { "p_patient": string }; Returns: boolean
+                           },
 "cancel_lab_statement":
 { Args: { "p_reason": string,"p_statement": string }; Returns: undefined
                            },

@@ -10,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -36,6 +37,8 @@ import { useStockItems } from '@/features/stock/stock';
 import { useUnreadCount } from '@/features/notifications/notifications';
 import { useTasks } from '@/features/tasks/tasks';
 import { BirthdayStrip } from '@/features/team/birthday-strip';
+import { PhotoViewer } from '@/features/team/photo-viewer';
+import { useMemberPhoto } from '@/features/team/photos';
 import { FROM_HOME } from '@/hooks/use-home-back';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import {
@@ -377,6 +380,8 @@ export default function HomeScreen() {
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)); // Pzt–Paz
   const [selected, setSelected] = useState(today);
   const { data: unread } = useUnreadCount();
+  const photo = useMemberPhoto(member.id);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   const { data: weekAppointments, reload: reloadAppointments } = useAppointmentsRange(
     weekDays[0],
@@ -438,9 +443,23 @@ export default function HomeScreen() {
           {/* 1–3. Karşılama kartı: profil, hafta şeridi, özet */}
           <View style={[styles.hero, softShadow]}>
             <View style={styles.heroTop}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initialsOf(member.name)}</Text>
-              </View>
+              <Pressable
+                style={styles.avatar}
+                disabled={!photo}
+                onPress={() => setPhotoOpen(true)}
+                accessibilityRole={photo ? 'imagebutton' : undefined}
+                accessibilityLabel={photo ? 'Fotoğrafımı büyüt' : undefined}>
+                {photo ? (
+                  <Image source={{ uri: photo }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarText}>{initialsOf(member.name)}</Text>
+                )}
+              </Pressable>
+              <PhotoViewer
+                uri={photoOpen ? (photo ?? null) : null}
+                name={member.name}
+                onClose={() => setPhotoOpen(false)}
+              />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.greet}>{greeting()}!</Text>
                 <Text style={styles.name} numberOfLines={1}>
@@ -601,6 +620,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 20, fontFamily: Fonts.heading, color: Colors.mint },
+  avatarImage: { width: 56, height: 56, borderRadius: 16 },
   greet: { fontSize: 13, color: Colors.inkMuted },
   name: { fontSize: 22, fontFamily: Fonts.heading, color: '#FFFFFF', letterSpacing: -0.3 },
   clinic: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.mint },

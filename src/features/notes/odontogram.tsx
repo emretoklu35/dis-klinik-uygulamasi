@@ -86,13 +86,35 @@ const GROUP_LABELS: Record<Group, string> = {
   kopek: 'Köpek',
   kesici: 'Kesiciler',
 };
+/** Belge İngilizce hazırlanırken (proforma) şema yazıları */
+type Lang = 'tr' | 'en';
+const GROUP_LABELS_EN: Record<Group, string> = {
+  buyuk: 'Molars',
+  kucuk: 'Premolars',
+  kopek: 'Canine',
+  kesici: 'Incisors',
+};
+const SIDE_TEXT: Record<Lang, { right: string; left: string; upper: string; lower: string }> = {
+  tr: { right: 'Sağ', left: 'Sol', upper: 'Üst çene', lower: 'Alt çene' },
+  en: { right: 'Right', left: 'Left', upper: 'Upper jaw', lower: 'Lower jaw' },
+};
 const groupOf = (n: number): Group => {
   const d = n % 10;
   return d >= 6 ? 'buyuk' : d >= 4 ? 'kucuk' : d === 3 ? 'kopek' : 'kesici';
 };
 
 /** Diş gruplarının etiketleri: dişlerin tam üstünde (üst çene) ya da altında (alt çene) */
-function GroupLabels({ teeth, unit, lower }: { teeth: number[]; unit: number; lower: boolean }) {
+function GroupLabels({
+  teeth,
+  unit,
+  lower,
+  lang = 'tr',
+}: {
+  teeth: number[];
+  unit: number;
+  lower: boolean;
+  lang?: Lang;
+}) {
   const groups: { group: Group; width: number }[] = [];
   for (const n of teeth) {
     const w = toothWidth(n, unit) + 3;
@@ -106,7 +128,7 @@ function GroupLabels({ teeth, unit, lower }: { teeth: number[]; unit: number; lo
         <View key={i} style={[styles.group, { width: g.width }]}>
           {lower ? <View style={styles.groupLine} /> : null}
           <Text style={styles.groupText} numberOfLines={1}>
-            {GROUP_LABELS[g.group]}
+            {(lang === 'en' ? GROUP_LABELS_EN : GROUP_LABELS)[g.group]}
           </Text>
           {lower ? null : <View style={styles.groupLine} />}
         </View>
@@ -265,13 +287,17 @@ export function Odontogram({
   onPress,
   compact = false,
   showLegend = true,
+  lang = 'tr',
 }: {
   states?: Map<number, ToothState>;
   selected?: number[];
   onPress?: (n: number) => void;
   compact?: boolean;
   showLegend?: boolean;
+  /** Şema yazılarının dili (proforma İngilizce hazırlanırken) */
+  lang?: Lang;
 }) {
+  const side = SIDE_TEXT[lang];
   const [width, setWidth] = useState(0);
   const q = (k: 1 | 2 | 3 | 4) => QUADRANTS.find((x) => x.key === k)!.teeth;
 
@@ -316,15 +342,15 @@ export function Odontogram({
         {width === 0 ? null : wide ? (
           <View style={styles.full}>
             <View style={styles.sideLabels}>
-              <Text style={styles.sideLabel}>Sağ</Text>
-              <Text style={styles.sideLabel}>Üst çene</Text>
-              <Text style={styles.sideLabel}>Sol</Text>
+              <Text style={styles.sideLabel}>{side.right}</Text>
+              <Text style={styles.sideLabel}>{side.upper}</Text>
+              <Text style={styles.sideLabel}>{side.left}</Text>
             </View>
             {!compact ? (
               <View style={styles.jawRow}>
-                <GroupLabels teeth={q(1)} unit={unit} lower={false} />
+                <GroupLabels teeth={q(1)} unit={unit} lower={false} lang={lang} />
                 <View style={{ width: MID_GAP }} />
-                <GroupLabels teeth={q(2)} unit={unit} lower={false} />
+                <GroupLabels teeth={q(2)} unit={unit} lower={false} lang={lang} />
               </View>
             ) : null}
             <View style={styles.jawRow}>
@@ -340,17 +366,17 @@ export function Odontogram({
             </View>
             {!compact ? (
               <View style={styles.jawRow}>
-                <GroupLabels teeth={q(4)} unit={unit} lower />
+                <GroupLabels teeth={q(4)} unit={unit} lower lang={lang} />
                 <View style={{ width: MID_GAP }} />
-                <GroupLabels teeth={q(3)} unit={unit} lower />
+                <GroupLabels teeth={q(3)} unit={unit} lower lang={lang} />
               </View>
             ) : null}
-            <Text style={[styles.sideLabel, { textAlign: 'center' }]}>Alt çene</Text>
+            <Text style={[styles.sideLabel, { textAlign: 'center' }]}>{side.lower}</Text>
           </View>
         ) : (
           <View style={{ gap: Spacing.lg }}>
-            {half('Sağ (üst / alt)', q(1), q(4), 'sag')}
-            {half('Sol (üst / alt)', q(2), q(3), 'sol')}
+            {half(lang === 'en' ? 'Right (upper / lower)' : 'Sağ (üst / alt)', q(1), q(4), 'sag')}
+            {half(lang === 'en' ? 'Left (upper / lower)' : 'Sol (üst / alt)', q(2), q(3), 'sol')}
           </View>
         )}
       </View>

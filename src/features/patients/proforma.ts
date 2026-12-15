@@ -14,8 +14,8 @@ import { odontogramSvg } from '@/features/notes/odontogram';
 import type { ToothState } from '@/features/notes/teeth';
 import { formatTL } from '@/lib/money';
 
+import { PROFORMA_TEXTS, proformaDate, type ProformaOptions } from './proforma-options';
 import type { PlanApproval, Treatment } from './types';
-import { formatDate, treatmentStatusLabels } from './utils';
 
 export type ProformaData = {
   clinicName: string;
@@ -30,6 +30,9 @@ export type ProformaData = {
   items: Treatment[];
   states: Map<number, ToothState>;
   approval?: PlanApproval;
+  options: ProformaOptions;
+  /** İşlem adı (seçilen dilde) */
+  nameOf: (t: Treatment) => string;
 };
 
 const esc = (s: string) =>
@@ -61,7 +64,11 @@ export type ProformaRow = {
   totalList?: number;
 };
 
-export function groupProformaRows(items: Treatment[]): ProformaRow[] {
+export function groupProformaRows(
+  items: Treatment[],
+  nameOf: (t: Treatment) => string = (t) => t.procedure,
+  wholeMouth = 'Tüm ağız',
+): ProformaRow[] {
   const rows = new Map<string, ProformaRow>();
   for (const t of items) {
     const key = [t.procedure, t.status, t.amount ?? '', t.listAmount ?? ''].join('|');
@@ -76,7 +83,7 @@ export function groupProformaRows(items: Treatment[]): ProformaRow[] {
       rows.set(key, {
         key,
         ids: [t.id],
-        procedure: t.procedure,
+        procedure: nameOf(t),
         count: 1,
         teeth: t.tooth ?? '',
         status: t.status,
@@ -88,50 +95,59 @@ export function groupProformaRows(items: Treatment[]): ProformaRow[] {
   }
   return [...rows.values()].map((r) => ({
     ...r,
-    teeth: r.teeth || 'Tüm ağız',
+    teeth: r.teeth || wholeMouth,
     total: r.unit != null ? r.unit * r.count : undefined,
     totalList: r.unitList != null ? r.unitList * r.count : undefined,
   }));
 }
 
-const money = (now?: number, list?: number) =>
+const money = (now: number | undefined, list: number | undefined, showList: boolean) =>
   now == null
     ? '—'
-    : list != null && list > now
+    : showList && list != null && list > now
       ? `<s>${formatTL(list)}</s><br>${formatTL(now)}`
       : formatTL(now);
 
 export function buildProformaHtml(d: ProformaData) {
-  const rows = groupProformaRows(d.items)
+  const o = d.options;
+  const s = o.show;
+  const tx = PROFORMA_TEXTS[o.lang];
+  const priced = o.priced;
+  const showUnit = priced && s.unit;
+  const showList = priced && s.discount;
+  const rows = groupProformaRows(d.items, d.nameOf, tx.wholeMouth)
     .map(
       (r) => `<tr>
   <td>${esc(r.procedure)}${r.count > 1 ? ` ×${r.count}` : ''}</td>
   <td>${esc(r.teeth)}</td>
-  <td><span class="st st-${r.status}">${treatmentStatusLabels[r.status]}</span></td>
-  <td>${r.completedOn ? esc(formatDate(r.completedOn)) : ''}</td>
-  <td class="num">${money(r.unit, r.unitList)}</td>
-  <td class="num">${money(r.total, r.totalList)}</td>
+  ${s.status ? `<td><span class="st st-${r.status}">${esc(tx.statuses[r.status])}</span></td><td>${r.completedOn ? esc(proformaDate(o.lang, r.completedOn)) : ''}</td>` : ''}
+  ${showUnit ? `<td class="num">${money(r.unit, r.unitList, showList)}</td>` : ''}
+  ${priced ? `<td class="num">${money(r.total, r.totalList, showList)}</td>` : ''}
 </tr>`,
     )
     .join('');
   const total = proformaTotal(d.items);
   const listTotal = proformaListTotal(d.items);
-  const contact = [d.clinicAddress, d.clinicPhone, d.clinicEmail]
-    .filter(Boolean)
-    .map((x) => esc(x!));
-  const sig = d.approval
-    ? `<div class="sign">
+  const contact = s.contact
+    ? [d.clinicAddress, d.clinicPhone, d.clinicEmail].filter(Boolean).map((x) => esc(x!))
+    : [];
+  const sig = !s.sign
+    ? ''
+    : d.approval
+      ? `<div class="sign">
   <svg viewBox="0 0 ${d.approval.signature.w} ${d.approval.signature.h}" preserveAspectRatio="xMidYMid meet">
     <path d="${esc(d.approval.signature.d)}" fill="none" stroke="#0F1E2C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
-  <div class="signmeta">Hasta onayı · ${esc(new Date(d.approval.signedAt).toLocaleString('tr-TR'))}
-  · Toplam ${formatTL(d.approval.total)}${d.approval.recordedByName ? ` · Kaydeden: ${esc(d.approval.recordedByName)}` : ''}</div>
+  <div class="signmeta">${esc(tx.approved)} · ${esc(new Date(d.approval.signedAt).toLocaleString(tx.locale))}
+  ${priced ? `· ${esc(tx.total)} ${formatTL(d.approval.total)}` : ''}${d.approval.recordedByName ? ` · ${esc(tx.recordedBy)}: ${esc(d.approval.recordedByName)}` : ''}</div>
 </div>`
-    : `<div class="sign empty"><div class="signline"></div><div class="signmeta">Hasta imzası</div></div>`;
+      : `<div class="sign empty"><div class="signline"></div><div class="signmeta">${esc(tx.sign)}</div></div>`;
+  const notes = o.notes.trim();
+  const title = priced ? tx.title : tx.planTitle;
 
   return `<!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Proforma · ${esc(d.patientName)}</title>
+<html lang="${o.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · ${esc(d.patientName)}</title>
 <style>
   @page { size: A4; margin: 16mm; }
   * { box-sizing: border-box; }
@@ -155,6 +171,8 @@ export function buildProformaHtml(d: ProformaData) {
   .sub { display: flex; justify-content: flex-end; gap: 40px; margin-top: 6px; color: #56636F; }
   .disc { color: #15803D; }
   .total { display: flex; justify-content: flex-end; gap: 40px; margin-top: 10px; font-size: 15px; font-weight: 700; }
+  .notes { margin-top: 16px; padding: 10px 12px; border: 1px solid #DDE4E1; border-radius: 8px; white-space: pre-line; line-height: 1.5; }
+  .notes b { display: block; font-size: 10px; color: #6B7781; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
   .sign { margin: 28px auto 0; width: 280px; text-align: center; }
   .sign svg { width: 280px; height: 110px; background: #F6F8F7; border-radius: 8px; }
   .signline { height: 90px; border-bottom: 1px solid #0F1E2C; }
@@ -164,24 +182,25 @@ export function buildProformaHtml(d: ProformaData) {
 </style></head>
 <body>
   <div class="head">
-    <div><div class="clinic">${esc(d.clinicName)}</div>${contact.length ? `<div class="muted">${contact.join(' · ')}</div>` : ''}<div class="muted">${esc(d.doctorName)}</div></div>
-    <div class="title"><h1>PROFORMA</h1><div class="muted">Tarih: ${esc(d.date)}</div></div>
+    <div><div class="clinic">${esc(d.clinicName)}</div>${contact.length ? `<div class="muted">${contact.join(' · ')}</div>` : ''}${s.doctor ? `<div class="muted">${esc(d.doctorName)}</div>` : ''}</div>
+    <div class="title"><h1>${esc(title)}</h1><div class="muted">${esc(tx.date)}: ${esc(d.date)}</div></div>
   </div>
   <div class="info">
-    <div><b>Hasta</b>${esc(d.patientName)}</div>
-    ${d.patientBirthDate ? `<div><b>Doğum tarihi</b>${esc(formatDate(d.patientBirthDate))}</div>` : ''}
-    <div><b>Tedavi planı</b>${esc(d.planTitle)}</div>
+    <div><b>${esc(tx.patient)}</b>${esc(d.patientName)}</div>
+    ${s.birthDate && d.patientBirthDate ? `<div><b>${esc(tx.birthDate)}</b>${esc(proformaDate(o.lang, d.patientBirthDate))}</div>` : ''}
+    <div><b>${esc(tx.plan)}</b>${esc(d.planTitle)}</div>
   </div>
-  <div class="chart">${odontogramSvg(d.states)}</div>
+  ${s.chart ? `<div class="chart">${odontogramSvg(d.states)}</div>` : ''}
   <table>
-    <thead><tr><th>Tedavi</th><th>Diş</th><th>Durum</th><th>Tamamlanma</th><th class="num">Birim</th><th class="num">Toplam</th></tr></thead>
+    <thead><tr><th>${esc(tx.treatment)}</th><th>${esc(tx.tooth)}</th>${s.status ? `<th>${esc(tx.status)}</th><th>${esc(tx.completed)}</th>` : ''}${showUnit ? `<th class="num">${esc(tx.unit)}</th>` : ''}${priced ? `<th class="num">${esc(tx.total)}</th>` : ''}</tr></thead>
     <tbody>${rows}</tbody>
   </table>
-  ${listTotal > total ? `<div class="sub"><span>Liste fiyatı</span><span>${formatTL(listTotal)}</span></div><div class="sub disc"><span>İndirim</span><span>−${formatTL(listTotal - total)}</span></div>` : ''}
-  <div class="total"><span>Toplam</span><span>${formatTL(total)}</span></div>
+  ${showList && listTotal > total ? `<div class="sub"><span>${esc(tx.listPrice)}</span><span>${formatTL(listTotal)}</span></div><div class="sub disc"><span>${esc(tx.discount)}</span><span>−${formatTL(listTotal - total)}</span></div>` : ''}
+  ${priced ? `<div class="total"><span>${esc(tx.total)}</span><span>${formatTL(total)}</span></div>` : ''}
+  ${notes ? `<div class="notes"><b>${esc(tx.notes)}</b>${esc(notes)}</div>` : ''}
   ${sig}
-  <div class="note">Bu belge bir fiyat teklifidir, fatura yerine geçmez. Hasta imzasıyla onaylanan fiyatlar tedavi bitene kadar değişmez.</div>
-  <div class="foot">Dentumi ile hazırlanmıştır.</div>
+  <div class="note">${esc(priced ? tx.disclaimer : tx.disclaimerPlain)}</div>
+  <div class="foot">${o.lang === 'en' ? 'Prepared with Dentumi.' : 'Dentumi ile hazırlanmıştır.'}</div>
 </body></html>`;
 }
 

@@ -118,6 +118,8 @@ export type ClinicInfo = {
     check: boolean;
     kinds: string[];
   };
+  /** Proforma klinik varsayılanı (ham JSON; proforma-options okur) */
+  proformaOptions: unknown;
 };
 
 export type StaffRef = { id: string; name: string };
@@ -199,7 +201,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
   const { data: members, error } = await supabase
     .from('clinic_members')
     .select(
-      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds, consent_check, consent_kinds, visit_durations, procedure_durations), member_roles(role)',
+      'id, display_name, clinic_id, clinics(id, name, timezone, open_time, close_time, slot_minutes, working_days, discount_limit_pct, address, phone, email, anamnez_valid_months, anamnez_ask_each, anamnez_major_check, anamnez_block, anamnez_major_kinds, consent_check, consent_kinds, proforma_options, visit_durations, procedure_durations), member_roles(role)',
     )
     .eq('user_id', userId)
     .eq('status', 'aktif');
@@ -265,6 +267,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
         majorKinds: c.anamnez_major_kinds ?? [],
       },
       consent: { check: c.consent_check, kinds: c.consent_kinds ?? [] },
+      proformaOptions: c.proforma_options,
     },
     member: { id: m.id, name: m.display_name },
     roles,

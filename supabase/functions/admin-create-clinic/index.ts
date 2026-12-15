@@ -27,6 +27,8 @@ type Body = {
   ownerEmail?: string;
   ownerIsDoctor?: boolean;
   chairs?: number;
+  plan?: string;
+  trialDays?: number;
 };
 
 Deno.serve(async (req) => {
@@ -49,11 +51,16 @@ Deno.serve(async (req) => {
   const ownerName = (b.ownerName ?? '').trim();
   const ownerEmail = (b.ownerEmail ?? '').trim().toLowerCase();
   const chairs = Number(b.chairs ?? 1);
+  const plan = (b.plan ?? 'baslangic').trim();
+  const trialDays = Number(b.trialDays ?? 14);
   if (clinicName.length < 2 || clinicName.length > 120) return json({ error: 'Klinik adını yazın.' }, 400);
   if (ownerName.length < 2 || ownerName.length > 80) return json({ error: 'Sahibin adını yazın.' }, 400);
   if (!EMAIL_RE.test(ownerEmail)) return json({ error: 'Geçerli bir e-posta adresi girin.' }, 400);
   if (!Number.isInteger(chairs) || chairs < 1 || chairs > 20) {
     return json({ error: 'Koltuk sayısı 1 ile 20 arasında olmalı.' }, 400);
+  }
+  if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 60) {
+    return json({ error: 'Deneme süresi 0 ile 60 gün arasında olmalı.' }, 400);
   }
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -80,6 +87,8 @@ Deno.serve(async (req) => {
     p_owner_name: ownerName,
     p_owner_is_doctor: !!b.ownerIsDoctor,
     p_chairs: chairs,
+    p_plan: plan,
+    p_trial_days: trialDays,
   });
   if (createError) {
     if (created) await admin.auth.admin.deleteUser(userId);

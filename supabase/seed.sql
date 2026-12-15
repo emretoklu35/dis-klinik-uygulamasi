@@ -587,3 +587,33 @@ insert into public.member_roles (member_id, clinic_id, role, granted_by) values
   ('b0000000-0000-4000-8000-000000000030', 'c0000000-0000-4000-8000-000000000003', 'sahip', null),
   ('b0000000-0000-4000-8000-000000000030', 'c0000000-0000-4000-8000-000000000003', 'hekim', null)
 on conflict do nothing;
+
+-- Paketler (sahte): klinik 1 Profesyonel ve aktif, klinik 2 denemede (2 gün kaldı),
+-- klinik 3 Başlangıç (ödemesi gecikip durdurulmuş). Klinik 2'den bir yükseltme talebi.
+insert into public.clinic_subscriptions (clinic_id, plan_code, status, period, doctor_seats,
+                                         trial_ends_at, paid_until, agreed_price,
+                                         agreed_extra_doctor, note)
+values
+  ('c0000000-0000-4000-8000-000000000001', 'profesyonel', 'aktif', 'aylik', 3, null,
+   current_date + 17, 2950, 750, 'Yıllığa geçmek istiyor, ay sonunda ara.'),
+  ('c0000000-0000-4000-8000-000000000002', 'baslangic', 'deneme', 'aylik', 1,
+   now() + interval '2 days', null, 1250, null, null),
+  ('c0000000-0000-4000-8000-000000000003', 'baslangic', 'aktif', 'aylik', 1, null,
+   current_date - 12, 1250, null, 'Havale bekleniyor.')
+on conflict (clinic_id) do update
+  set plan_code = excluded.plan_code, status = excluded.status, period = excluded.period,
+      doctor_seats = excluded.doctor_seats, trial_ends_at = excluded.trial_ends_at,
+      paid_until = excluded.paid_until, agreed_price = excluded.agreed_price,
+      agreed_extra_doctor = excluded.agreed_extra_doctor, note = excluded.note;
+
+insert into private.subscription_payments (clinic_id, amount, period, covers_from, covers_to, note)
+select 'c0000000-0000-4000-8000-000000000001', 2950, 'aylik', current_date - 13, current_date + 17,
+       'Havale (demo)'
+ where not exists (select 1 from private.subscription_payments
+                    where clinic_id = 'c0000000-0000-4000-8000-000000000001');
+
+insert into public.upgrade_requests (clinic_id, member_id, kind, message)
+select 'c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000020', 'paket',
+       'İkinci hekim başlıyor, Profesyonel pakete geçmek istiyoruz.'
+ where not exists (select 1 from public.upgrade_requests
+                    where clinic_id = 'c0000000-0000-4000-8000-000000000002');

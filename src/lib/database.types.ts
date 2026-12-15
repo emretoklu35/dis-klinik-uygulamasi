@@ -351,6 +351,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"clinic_subscriptions": {
+                  Row: {
+                    "agreed_extra_doctor": number | null,"agreed_price": number | null,"cancelled_at": string | null,"clinic_id": string,"discount_note": string | null,"discount_pct": number | null,"discount_until": string | null,"doctor_limit_override": number | null,"doctor_seats": number,"note": string | null,"override_until": string | null,"paid_until": string | null,"period": Database["public"]['Enums']["billing_period"],"plan_code": string,"reprice_on": string | null,"staff_limit_override": number | null,"status": Database["public"]['Enums']["subscription_status"],"trial_ends_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreed_extra_doctor"?: number | null,"agreed_price"?: number | null,"cancelled_at"?: string | null,"clinic_id": string,"discount_note"?: string | null,"discount_pct"?: number | null,"discount_until"?: string | null,"doctor_limit_override"?: number | null,"doctor_seats"?: number,"note"?: string | null,"override_until"?: string | null,"paid_until"?: string | null,"period"?: Database["public"]['Enums']["billing_period"],"plan_code": string,"reprice_on"?: string | null,"staff_limit_override"?: number | null,"status"?: Database["public"]['Enums']["subscription_status"],"trial_ends_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "agreed_extra_doctor"?: number | null,"agreed_price"?: number | null,"cancelled_at"?: string | null,"clinic_id"?: string,"discount_note"?: string | null,"discount_pct"?: number | null,"discount_until"?: string | null,"doctor_limit_override"?: number | null,"doctor_seats"?: number,"note"?: string | null,"override_until"?: string | null,"paid_until"?: string | null,"period"?: Database["public"]['Enums']["billing_period"],"plan_code"?: string,"reprice_on"?: string | null,"staff_limit_override"?: number | null,"status"?: Database["public"]['Enums']["subscription_status"],"trial_ends_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "clinic_subscriptions_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: true
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "clinic_subscriptions_plan_code_fkey"
+      columns: ["plan_code"]
+isOneToOne: false
+      referencedRelation: "plans"
+      referencedColumns: ["code"]
+    }
+                  ]
                 },"clinics": {
                   Row: {
                     "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"proforma_options": NonNullable<Json>,"slot_minutes": number,"suspended_at": string | null,"suspended_note": string | null,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
@@ -1223,6 +1249,20 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"plans": {
+                  Row: {
+                    "code": string,"extra_doctor_monthly": number | null,"extra_doctor_yearly": number | null,"included_doctors": number,"max_doctors": number | null,"monthly_price": number | null,"name": string,"on_sale": boolean,"sort": number,"staff_per_doctor": number,"storage_gb": number,"tagline": string | null,"updated_at": string,"updated_by": string | null,"yearly_price": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"extra_doctor_monthly"?: number | null,"extra_doctor_yearly"?: number | null,"included_doctors": number,"max_doctors"?: number | null,"monthly_price"?: number | null,"name": string,"on_sale"?: boolean,"sort"?: number,"staff_per_doctor": number,"storage_gb": number,"tagline"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"yearly_price"?: number | null
+                  }
+                  Update: {
+                    "code"?: string,"extra_doctor_monthly"?: number | null,"extra_doctor_yearly"?: number | null,"included_doctors"?: number,"max_doctors"?: number | null,"monthly_price"?: number | null,"name"?: string,"on_sale"?: boolean,"sort"?: number,"staff_per_doctor"?: number,"storage_gb"?: number,"tagline"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"yearly_price"?: number | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"price_changes": {
                   Row: {
                     "changed_at": string,"changed_by": string | null,"clinic_id": string,"id": number,"item_id": string,"new_amount": number,"note": string | null,"old_amount": number
@@ -1679,6 +1719,32 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"upgrade_requests": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"id": string,"kind": Database["public"]['Enums']["upgrade_kind"],"member_id": string | null,"message": string | null,"resolved_at": string | null,"resolved_note": string | null,"status": Database["public"]['Enums']["upgrade_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["upgrade_kind"],"member_id"?: string | null,"message"?: string | null,"resolved_at"?: string | null,"resolved_note"?: string | null,"status"?: Database["public"]['Enums']["upgrade_status"]
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["upgrade_kind"],"member_id"?: string | null,"message"?: string | null,"resolved_at"?: string | null,"resolved_note"?: string | null,"status"?: Database["public"]['Enums']["upgrade_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "upgrade_requests_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "upgrade_requests_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"waitlist_entries": {
                   Row: {
                     "clinic_id": string,"created_at": string,"created_by": string | null,"doctor_member_id": string | null,"id": string,"patient_id": string,"preference": string | null,"procedure": string,"resolved_at": string | null
@@ -1799,6 +1865,9 @@ isOneToOne: false
 "add_attendance":
 { Args: { "p_in": string,"p_member": string,"p_out": string,"p_reason": string }; Returns: string
                            },
+"add_member":
+{ Args: { "p_clinic": string,"p_name": string,"p_roles": (Database["public"]['Enums']["clinic_role"])[],"p_user": string }; Returns: string
+                           },
 "add_patient_document":
 { Args: { "p_clinic": string,"p_document": string,"p_kind": string,"p_note": string,"p_paths": (string)[],"p_patient": string,"p_signed_on": string,"p_title": string,"p_treatments"?: (string)[] }; Returns: string
                            },
@@ -1872,6 +1941,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"clinic_plan":
+{ Args: { "p_clinic": string }; Returns: Json
+                           },
 "close_cash_day":
 { Args: { "p_clinic": string,"p_counted": number,"p_day": string,"p_note": string }; Returns: string
                            },
@@ -1928,6 +2000,9 @@ isOneToOne: false
 "handle_appointment_request":
 { Args: { "p_appointment": string,"p_approve": boolean,"p_request": string }; Returns: undefined
                            },
+"invite_precheck":
+{ Args: { "p_clinic": string,"p_roles": (Database["public"]['Enums']["clinic_role"])[] }; Returns: undefined
+                           },
 "is_platform_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -1982,14 +2057,47 @@ isOneToOne: false
                            },
 "platform_clinics":
 { Args: Record<PropertyKey, never>; Returns: {
-              "appointments_30d": number,"created_at": string,"id": string,"last_activity": string,"members": number,"name": string,"owner_email": string,"owner_name": string,"patients": number,"suspended_at": string,"suspended_note": string
+              "appointments_30d": number,"created_at": string,"id": string,"last_activity": string,"members": number,"name": string,"note": string,"owner_email": string,"owner_name": string,"patients": number,"subscription": Json,"suspended_at": string,"suspended_note": string
             }[]
                            },
 "platform_create_clinic":
-{ Args: { "p_chairs": number,"p_name": string,"p_owner_is_doctor": boolean,"p_owner_name": string,"p_owner_user": string }; Returns: string
+{ Args: { "p_chairs": number,"p_name": string,"p_owner_is_doctor": boolean,"p_owner_name": string,"p_owner_user": string,"p_plan": string,"p_trial_days": number }; Returns: string
+                           },
+"platform_payments":
+{ Args: { "p_clinic": string }; Returns: {
+              "amount": number,"covers_from": string,"covers_to": string,"id": number,"note": string,"period": Database["public"]['Enums']["billing_period"],"recorded_at": string
+            }[]
+                           },
+"platform_plan_history":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "changed_at": string,"changed_by": string,"id": number,"new_values": Json,"old_values": Json,"plan_code": string
+            }[]
+                           },
+"platform_record_payment":
+{ Args: { "p_clinic": string,"p_note": string }; Returns: string
+                           },
+"platform_resolve_upgrade":
+{ Args: { "p_id": string,"p_note": string,"p_status": Database["public"]['Enums']["upgrade_status"] }; Returns: undefined
+                           },
+"platform_save_plan":
+{ Args: { "p_code": string,"p_extra_monthly": number,"p_extra_yearly": number,"p_included": number,"p_max": number,"p_monthly": number,"p_name": string,"p_on_sale": boolean,"p_staff_per_doctor": number,"p_storage_gb": number,"p_tagline": string,"p_yearly": number }; Returns: undefined
+                           },
+"platform_save_subscription":
+{ Args: { "p_agreed_extra": number,"p_agreed_price": number,"p_clinic": string,"p_discount_note": string,"p_discount_pct": number,"p_discount_until": string,"p_doctor_override": number,"p_doctor_seats": number,"p_note": string,"p_override_until": string,"p_period": Database["public"]['Enums']["billing_period"],"p_plan": string,"p_staff_override": number }; Returns: undefined
+                           },
+"platform_schedule_reprice":
+{ Args: { "p_clinic": string,"p_enable": boolean }; Returns: string
                            },
 "platform_set_clinic_suspended":
 { Args: { "p_clinic": string,"p_note": string,"p_suspend": boolean }; Returns: undefined
+                           },
+"platform_set_subscription_status":
+{ Args: { "p_clinic": string,"p_status": Database["public"]['Enums']["subscription_status"],"p_trial_days": number }; Returns: undefined
+                           },
+"platform_upgrade_requests":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "clinic_id": string,"clinic_name": string,"created_at": string,"id": string,"kind": Database["public"]['Enums']["upgrade_kind"],"member_name": string,"message": string,"resolved_at": string,"resolved_note": string,"status": Database["public"]['Enums']["upgrade_status"]
+            }[]
                            },
 "platform_user_id_by_email":
 { Args: { "p_email": string }; Returns: string
@@ -2050,6 +2158,9 @@ isOneToOne: false
                            },
 "request_leave":
 { Args: { "p_clinic": string,"p_ends": string,"p_first": string,"p_half": string,"p_last": string,"p_member": string,"p_note": string,"p_reason": string,"p_starts": string }; Returns: string
+                           },
+"request_upgrade":
+{ Args: { "p_clinic": string,"p_kind": Database["public"]['Enums']["upgrade_kind"],"p_message": string }; Returns: undefined
                            },
 "revoke_device":
 { Args: { "p_member": string }; Returns: undefined
@@ -2150,7 +2261,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "appointment_status": "bekliyor"|"onaylandi"|"tamamlandi"|"gelmedi"|"iptal","clinic_role": "sahip"|"yonetici"|"hekim"|"resepsiyonist"|"asistan"|"ekran"|"muhasebe","gender": "kadin"|"erkek"|"belirtilmedi","leave_status": "bekliyor"|"onaylandi"|"reddedildi","media_review_status": "inceleme_bekliyor"|"onaylandi"|"tekrar_istendi","member_status": "aktif"|"pasif","note_kind": "klinik"|"randevu"|"odeme","payment_method": "nakit"|"kredi_karti"|"havale"|"diger","radiograph_kind": "panoramik"|"periapikal"|"bitewing"|"sefalometrik"|"diger"|"agiz_ici_fotograf","radiograph_purpose": "tedavi_oncesi"|"tedavi_sonrasi"|"kontrol"|"teshis","stock_category": "sarf"|"anestezik"|"dolgu"|"implant"|"frez_alet"|"sterilizasyon"|"ortodonti"|"diger","stock_movement_kind": "giris"|"kullanim"|"sayim"|"fire","task_priority": "yuksek"|"normal","treatment_kind": "muayene"|"rontgen"|"temizlik"|"dolgu"|"kanal"|"cekim"|"implant"|"kron_kopru"|"protez"|"dis_eti"|"ortodonti"|"beyazlatma"|"cerrahi"|"diger","treatment_status": "planlandi"|"devam"|"tamamlandi","visit_type": "muayene"|"tedavi"|"kontrol"|"cerrahi"|"diger"
+            "appointment_status": "bekliyor"|"onaylandi"|"tamamlandi"|"gelmedi"|"iptal","billing_period": "aylik"|"yillik","clinic_role": "sahip"|"yonetici"|"hekim"|"resepsiyonist"|"asistan"|"ekran"|"muhasebe","gender": "kadin"|"erkek"|"belirtilmedi","leave_status": "bekliyor"|"onaylandi"|"reddedildi","media_review_status": "inceleme_bekliyor"|"onaylandi"|"tekrar_istendi","member_status": "aktif"|"pasif","note_kind": "klinik"|"randevu"|"odeme","payment_method": "nakit"|"kredi_karti"|"havale"|"diger","radiograph_kind": "panoramik"|"periapikal"|"bitewing"|"sefalometrik"|"diger"|"agiz_ici_fotograf","radiograph_purpose": "tedavi_oncesi"|"tedavi_sonrasi"|"kontrol"|"teshis","stock_category": "sarf"|"anestezik"|"dolgu"|"implant"|"frez_alet"|"sterilizasyon"|"ortodonti"|"diger","stock_movement_kind": "giris"|"kullanim"|"sayim"|"fire","subscription_status": "deneme"|"aktif"|"salt_okunur"|"iptal","task_priority": "yuksek"|"normal","treatment_kind": "muayene"|"rontgen"|"temizlik"|"dolgu"|"kanal"|"cekim"|"implant"|"kron_kopru"|"protez"|"dis_eti"|"ortodonti"|"beyazlatma"|"cerrahi"|"diger","treatment_status": "planlandi"|"devam"|"tamamlandi","upgrade_kind": "hekim"|"personel"|"paket"|"diger","upgrade_status": "bekliyor"|"tamamlandi"|"reddedildi","visit_type": "muayene"|"tedavi"|"kontrol"|"cerrahi"|"diger"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -2270,7 +2381,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "appointment_status": ["bekliyor", "onaylandi", "tamamlandi", "gelmedi", "iptal"],"clinic_role": ["sahip", "yonetici", "hekim", "resepsiyonist", "asistan", "ekran", "muhasebe"],"gender": ["kadin", "erkek", "belirtilmedi"],"leave_status": ["bekliyor", "onaylandi", "reddedildi"],"media_review_status": ["inceleme_bekliyor", "onaylandi", "tekrar_istendi"],"member_status": ["aktif", "pasif"],"note_kind": ["klinik", "randevu", "odeme"],"payment_method": ["nakit", "kredi_karti", "havale", "diger"],"radiograph_kind": ["panoramik", "periapikal", "bitewing", "sefalometrik", "diger", "agiz_ici_fotograf"],"radiograph_purpose": ["tedavi_oncesi", "tedavi_sonrasi", "kontrol", "teshis"],"stock_category": ["sarf", "anestezik", "dolgu", "implant", "frez_alet", "sterilizasyon", "ortodonti", "diger"],"stock_movement_kind": ["giris", "kullanim", "sayim", "fire"],"task_priority": ["yuksek", "normal"],"treatment_kind": ["muayene", "rontgen", "temizlik", "dolgu", "kanal", "cekim", "implant", "kron_kopru", "protez", "dis_eti", "ortodonti", "beyazlatma", "cerrahi", "diger"],"treatment_status": ["planlandi", "devam", "tamamlandi"],"visit_type": ["muayene", "tedavi", "kontrol", "cerrahi", "diger"]
+            "appointment_status": ["bekliyor", "onaylandi", "tamamlandi", "gelmedi", "iptal"],"billing_period": ["aylik", "yillik"],"clinic_role": ["sahip", "yonetici", "hekim", "resepsiyonist", "asistan", "ekran", "muhasebe"],"gender": ["kadin", "erkek", "belirtilmedi"],"leave_status": ["bekliyor", "onaylandi", "reddedildi"],"media_review_status": ["inceleme_bekliyor", "onaylandi", "tekrar_istendi"],"member_status": ["aktif", "pasif"],"note_kind": ["klinik", "randevu", "odeme"],"payment_method": ["nakit", "kredi_karti", "havale", "diger"],"radiograph_kind": ["panoramik", "periapikal", "bitewing", "sefalometrik", "diger", "agiz_ici_fotograf"],"radiograph_purpose": ["tedavi_oncesi", "tedavi_sonrasi", "kontrol", "teshis"],"stock_category": ["sarf", "anestezik", "dolgu", "implant", "frez_alet", "sterilizasyon", "ortodonti", "diger"],"stock_movement_kind": ["giris", "kullanim", "sayim", "fire"],"subscription_status": ["deneme", "aktif", "salt_okunur", "iptal"],"task_priority": ["yuksek", "normal"],"treatment_kind": ["muayene", "rontgen", "temizlik", "dolgu", "kanal", "cekim", "implant", "kron_kopru", "protez", "dis_eti", "ortodonti", "beyazlatma", "cerrahi", "diger"],"treatment_status": ["planlandi", "devam", "tamamlandi"],"upgrade_kind": ["hekim", "personel", "paket", "diger"],"upgrade_status": ["bekliyor", "tamamlandi", "reddedildi"],"visit_type": ["muayene", "tedavi", "kontrol", "cerrahi", "diger"]
           }
         }
 } as const

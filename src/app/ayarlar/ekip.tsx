@@ -1,7 +1,7 @@
 /**
  * Ayarlar › Ekip.
- *  - Yönetim (uye.yonet): ekip listesi, kişi kartı (iş bilgileri, roller, pasife alma),
- *    "Kim ne görür" tablosu ve kendi profili.
+ *  - Yönetim (uye.yonet): paket ve doluluk, kişi davet et, ekip listesi, kişi kartı
+ *    (iş bilgileri, roller, pasife alma), "Kim ne görür" tablosu ve kendi profili.
  *  - Diğer çalışanlar: ekip rehberi, bu ayın doğum günleri ve Profilim.
  * İzinler (bakiye, talep, onay, çizelge) tek yerde: İzinler ekranı.
  */
@@ -14,6 +14,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, CenteredMessage, Grid, gridItem, Screen, Segmented } from '@/components/ui';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { useClinicSession } from '@/features/session/session-context';
+import { InviteSheet, PlanUsageCard } from '@/features/subscription/components';
+import { useSubscription } from '@/features/subscription/subscription';
 import {
   AccessMatrix,
   BirthdaysThisMonth,
@@ -72,6 +74,9 @@ export default function TeamScreen() {
   const profiles = useProfiles();
   const [tab, setTab] = useState<Tab>('ekip');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const plan = useSubscription();
+  const [inviting, setInviting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const myProfile = profiles.data ? (profiles.data[member.id] ?? emptyProfile(member.id)) : null;
   const myCard = myProfile ? (
@@ -116,13 +121,37 @@ export default function TeamScreen() {
       <View style={styles.headRow}>
         <Text style={[styles.lead, { flex: 1 }]}>{summary(team.data)}</Text>
         <Button
-          label="Kişi davet et · yakında"
+          label="Kişi davet et"
           icon="person-add-outline"
-          variant="secondary"
-          disabled
-          onPress={() => {}}
+          onPress={() => {
+            setNotice(null);
+            setInviting(true);
+          }}
         />
       </View>
+      {notice ? (
+        <View style={styles.notice} accessibilityRole="alert">
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={[styles.lead, { flex: 1, color: Colors.text }]}>{notice}</Text>
+          <Pressable onPress={() => setNotice(null)} accessibilityLabel="Kapat" hitSlop={8}>
+            <Ionicons name="close" size={18} color={Colors.textSecondary} />
+          </Pressable>
+        </View>
+      ) : null}
+      {plan.data ? <PlanUsageCard sub={plan.data} onChanged={plan.reload} /> : null}
+      {inviting ? (
+        <InviteSheet
+          sub={plan.data}
+          onClose={() => setInviting(false)}
+          onDone={(text) => {
+            setInviting(false);
+            setNotice(text);
+            team.reload();
+            profiles.reload();
+            plan.reload();
+          }}
+        />
+      ) : null}
       <Segmented
         label="Bölüm"
         value={tab}
@@ -151,6 +180,7 @@ export default function TeamScreen() {
                 onChanged={() => {
                   team.reload();
                   profiles.reload();
+                  plan.reload();
                 }}
               />
             ) : (
@@ -194,6 +224,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   leaveLinkTitle: { fontSize: 15, fontFamily: Fonts.bodySemi, color: Colors.text },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: 12,
+    backgroundColor: Colors.successSoft,
+  },
   headRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

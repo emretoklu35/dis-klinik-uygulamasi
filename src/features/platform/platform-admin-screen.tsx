@@ -1,5 +1,8 @@
 /**
- * Yönetici paneli: uygulamayı satan tarafın ekranı. Klinik açar, listeler, durdurur.
+ * Yönetici paneli: uygulamayı satan tarafın ekranı.
+ *  - Klinikler: aç, listele, paket/durum/doluluk, abonelik düzenle, ödeme al, durdur
+ *  - Paketler ve Fiyatlar: liste fiyatı ve sınırlar (geçmişiyle)
+ *  - Talepler: kliniklerden gelen yükseltme istekleri
  * Platform yöneticisi hiçbir kliniğin içine girmez; hasta verisi görmez.
  */
 
@@ -7,11 +10,27 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { Badge, Button, Card, Chip, Screen, TextField } from '@/components/ui';
+import { Badge, Button, Card, Chip, Screen, Segmented, TextField } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { formatDate, formatDateTime } from '@/features/patients/utils';
+import {
+  PERIOD_LABEL,
+  STATE_LABEL,
+  STATE_TONE,
+  daysLeft,
+  formatLira,
+} from '@/features/subscription/subscription';
 
-import { platformRepository, usePlatformClinics, type PlatformClinic } from './platform';
+import { platformRepository, usePlatformClinics, type Plan, type PlatformClinic } from './platform';
+import {
+  PlansTab,
+  RequestsTab,
+  SubscriptionPanel,
+  usePlans,
+  useUpgradeRequests,
+} from './platform-billing';
+
+type Tab = 'klinikler' | 'paketler' | 'talepler';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -23,21 +42,39 @@ export function PlatformAdminScreen({
   onSignOut: () => void;
 }) {
   const { data, loading, error, reload } = usePlatformClinics();
+  const plans = usePlans();
+  const requests = useUpgradeRequests();
+  const [tab, setTab] = useState<Tab>('klinikler');
   const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const active = data.filter((c) => !c.suspendedAt);
+  const subs = data.map((c) => c.subscription);
+  const count = (...states: string[]) => subs.filter((s) => s && states.includes(s.state)).length;
+  // Aylık düzenli gelir (yıllık ödeyenin 1/12'si), KDV hariç
+  const mrr = subs.reduce((sum, s) => {
+    if (!s || !['aktif', 'gecikti'].includes(s.state) || !s.amount) return sum;
+    return sum + (s.period === 'yillik' ? s.amount / 12 : s.amount);
+  }, 0);
+  const openRequests = requests.data.filter((r) => r.status === 'bekliyor').length;
   const stats = [
-    { label: 'Klinik', value: data.length },
-    { label: 'Aktif', value: active.length },
-    { label: 'Durdurulan', value: data.length - active.length },
-    { label: 'Toplam hasta', value: data.reduce((s, c) => s + c.patients, 0) },
+    { label: 'Klinik', value: String(data.length) },
+    { label: 'Denemede', value: String(count('deneme', 'deneme_bitti')) },
+    { label: 'Ödemesi geciken', value: String(count('gecikti', 'salt_okunur')) },
+    { label: 'Bekleyen talep', value: String(openRequests) },
+    { label: 'Aylık gelir (KDV hariç)', value: formatLira(Math.round(mrr)) },
   ];
+
+  const changed = (text?: string) => {
+    if (text) setNotice(text);
+    reload();
+    requests.reload();
+  };
 
   return (
     <Screen
       title="Yönetici Paneli"
-      subtitle={`Klinikler · ${email}`}
+      subtitle={`Klinikler, paketler ve talepler · ${email}`}
       headerRight={
         <Button label="Çıkış" icon="log-out-outline" variant="secondary" onPress={onSignOut} />
       }>
@@ -60,43 +97,98 @@ export function PlatformAdminScreen({
         </View>
       ) : null}
 
-      {adding ? (
-        <NewClinicForm
-          onCancel={() => setAdding(false)}
-          onDone={(text) => {
-            setAdding(false);
+      <Segmented
+        label="Bölüm"
+        value={tab}
+        onChange={(t) => {
+          setTab(t);
+          setNotice(null);
+        }}
+        options={[
+          { value: 'klinikler', label: 'Klinikler' },
+          { value: 'paketler', label: 'Paketler ve Fiyatlar' },
+          { value: 'talepler', label: openRequests ? `Talepler · ${openRequests}` : 'Talepler' },
+        ]}
+      />
+
+      {tab === 'paketler' ? (
+        <PlansTab
+          onSaved={(text) => {
             setNotice(text);
+            plans.reload();
             reload();
           }}
         />
-      ) : (
-        <Button
-          label="Yeni klinik aç"
-          icon="add"
-          onPress={() => {
-            setNotice(null);
-            setAdding(true);
+      ) : tab === 'talepler' ? (
+        <RequestsTab
+          requests={requests}
+          onChanged={changed}
+          onOpenClinic={(id) => {
+            setOpenId(id);
+            setTab('klinikler');
           }}
         />
-      )}
+      ) : (
+        <>
+          {adding ? (
+            <NewClinicForm
+              plans={plans.data}
+              onCancel={() => setAdding(false)}
+              onDone={(text) => {
+                setAdding(false);
+                changed(text);
+              }}
+            />
+          ) : (
+            <Button
+              label="Yeni klinik aç"
+              icon="add"
+              onPress={() => {
+                setNotice(null);
+                setAdding(true);
+              }}
+            />
+          )}
 
-      <Card title={`Klinikler · ${data.length}`}>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {loading && data.length === 0 ? <ActivityIndicator color={Colors.primary} /> : null}
-        {!loading && !error && data.length === 0 ? (
-          <Text style={styles.muted}>Henüz klinik yok. “Yeni klinik aç” ile ilkini açın.</Text>
-        ) : null}
-        <View style={{ gap: Spacing.md }}>
-          {data.map((c) => (
-            <ClinicRow key={c.id} clinic={c} onChanged={reload} />
-          ))}
-        </View>
-      </Card>
+          <Card title={`Klinikler · ${data.length}`}>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {loading && data.length === 0 ? <ActivityIndicator color={Colors.primary} /> : null}
+            {!loading && !error && data.length === 0 ? (
+              <Text style={styles.muted}>Henüz klinik yok. “Yeni klinik aç” ile ilkini açın.</Text>
+            ) : null}
+            <View style={{ gap: Spacing.md }}>
+              {data.map((c) => (
+                <ClinicRow
+                  key={c.id}
+                  clinic={c}
+                  plans={plans.data}
+                  open={openId === c.id}
+                  onToggle={() => setOpenId((id) => (id === c.id ? null : c.id))}
+                  onChanged={changed}
+                />
+              ))}
+            </View>
+          </Card>
+        </>
+      )}
     </Screen>
   );
 }
 
-function ClinicRow({ clinic: c, onChanged }: { clinic: PlatformClinic; onChanged: () => void }) {
+function ClinicRow({
+  clinic: c,
+  plans,
+  open,
+  onToggle,
+  onChanged,
+}: {
+  clinic: PlatformClinic;
+  plans: Plan[];
+  open: boolean;
+  onToggle: () => void;
+  onChanged: (notice?: string) => void;
+}) {
+  const sub = c.subscription;
   const [stopping, setStopping] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -123,14 +215,19 @@ function ClinicRow({ clinic: c, onChanged }: { clinic: PlatformClinic; onChanged
         <Text style={styles.clinicName} numberOfLines={2}>
           {c.name}
         </Text>
-        <Badge
-          label={c.suspendedAt ? 'Durduruldu' : 'Aktif'}
-          tone={c.suspendedAt ? 'danger' : 'success'}
-        />
+        {sub ? (
+          <Badge label={STATE_LABEL[sub.state]} tone={STATE_TONE[sub.state]} />
+        ) : (
+          <Badge
+            label={c.suspendedAt ? 'Durduruldu' : 'Aktif'}
+            tone={c.suspendedAt ? 'danger' : 'success'}
+          />
+        )}
       </View>
       <Text style={styles.line}>
         {c.ownerName ? `${c.ownerName} · ${c.ownerEmail ?? ''}` : 'Sahibi yok'}
       </Text>
+      {sub ? <SubscriptionSummary clinic={c} /> : null}
       <Text style={styles.muted}>
         {c.members} üye · {c.patients} hasta · son 30 günde {c.appointments30d} randevu
       </Text>
@@ -171,6 +268,12 @@ function ClinicRow({ clinic: c, onChanged }: { clinic: PlatformClinic; onChanged
         </View>
       ) : (
         <View style={styles.actions}>
+          <Button
+            label={open ? 'Kapat' : 'Abonelik'}
+            icon={open ? 'chevron-up' : 'card-outline'}
+            variant="secondary"
+            onPress={onToggle}
+          />
           {c.suspendedAt ? (
             <Button
               label="Yeniden aç"
@@ -191,14 +294,61 @@ function ClinicRow({ clinic: c, onChanged }: { clinic: PlatformClinic; onChanged
         </View>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {open ? <SubscriptionPanel clinic={c} plans={plans} onChanged={onChanged} /> : null}
     </View>
   );
 }
 
+function SubscriptionSummary({ clinic: c }: { clinic: PlatformClinic }) {
+  const s = c.subscription!;
+  const trial = daysLeft(s.trialEndsAt);
+  const due =
+    s.state === 'deneme' || s.state === 'deneme_bitti'
+      ? `Deneme bitişi ${formatDate(s.trialEndsAt ?? undefined)}${
+          trial !== null && trial >= 0 ? ` (${trial} gün)` : ''
+        }`
+      : s.paidUntil
+        ? `Sonraki ödeme ${formatDate(s.paidUntil)}`
+        : 'Ödeme tarihi yok';
+  const full =
+    (s.doctorLimit !== null && s.doctorsUsed >= s.doctorLimit) ||
+    (s.staffLimit !== null && s.staffUsed >= s.staffLimit);
+  return (
+    <>
+      <Text style={styles.line}>
+        {s.planName} · {PERIOD_LABEL[s.period]} ·{' '}
+        {s.amount !== null && s.amount !== undefined
+          ? `${formatLira(s.amount)} + KDV`
+          : 'Teklif bekleniyor'}
+        {s.discountPct ? ` · %${s.discountPct} indirim` : ''}
+      </Text>
+      <Text style={[styles.muted, full && { color: Colors.danger }]}>
+        Hekim {s.doctorsUsed}/{s.doctorLimit ?? '∞'} · Personel {s.staffUsed}/{s.staffLimit ?? '∞'}
+        {full ? ' · sınırda' : ''}
+        {s.overrideUntil
+          ? ` · özel sınır (${s.overrideUntil === 'süresiz' ? 'süresiz' : formatDate(s.overrideUntil)})`
+          : ''}
+      </Text>
+      <Text
+        style={[
+          styles.muted,
+          (s.state === 'gecikti' || s.state === 'salt_okunur' || s.state === 'deneme_bitti') && {
+            color: Colors.warning,
+          },
+        ]}>
+        {due}
+        {s.openRequests ? ` · ${s.openRequests} bekleyen talep` : ''}
+      </Text>
+    </>
+  );
+}
+
 function NewClinicForm({
+  plans,
   onCancel,
   onDone,
 }: {
+  plans: Plan[];
   onCancel: () => void;
   onDone: (notice: string) => void;
 }) {
@@ -207,6 +357,8 @@ function NewClinicForm({
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerIsDoctor, setOwnerIsDoctor] = useState(true);
   const [chairs, setChairs] = useState(2);
+  const [plan, setPlan] = useState('baslangic');
+  const [trialDays, setTrialDays] = useState(14);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -223,6 +375,8 @@ function NewClinicForm({
         ownerEmail: ownerEmail.trim(),
         ownerIsDoctor,
         chairs,
+        plan,
+        trialDays,
       });
       const name = clinicName.trim();
       onDone(
@@ -279,6 +433,33 @@ function NewClinicForm({
       <View style={styles.chips}>
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <Chip key={n} label={String(n)} selected={chairs === n} onPress={() => setChairs(n)} />
+        ))}
+      </View>
+      <Text style={styles.label}>Paket</Text>
+      <View style={styles.chips}>
+        {plans
+          .filter((p) => p.onSale)
+          .map((p) => (
+            <Chip
+              key={p.code}
+              label={`${p.name} · ${p.monthlyPrice !== null ? `${formatLira(p.monthlyPrice)}/ay` : 'teklif'}`}
+              selected={plan === p.code}
+              onPress={() => setPlan(p.code)}
+            />
+          ))}
+      </View>
+      <Text style={styles.muted}>
+        Fiyat, indirim ve hekim hakkı açıldıktan sonra Abonelik bölümünden düzenlenir.
+      </Text>
+      <Text style={styles.label}>Deneme süresi</Text>
+      <View style={styles.chips}>
+        {[0, 7, 14, 30].map((n) => (
+          <Chip
+            key={n}
+            label={n ? `${n} gün` : 'Denemesiz (aktif)'}
+            selected={trialDays === n}
+            onPress={() => setTrialDays(n)}
+          />
         ))}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}

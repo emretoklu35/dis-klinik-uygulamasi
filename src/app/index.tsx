@@ -37,6 +37,7 @@ import { useStockItems } from '@/features/stock/stock';
 import { useUnreadCount } from '@/features/notifications/notifications';
 import { useTasks } from '@/features/tasks/tasks';
 import { BirthdayStrip } from '@/features/team/birthday-strip';
+import { SubscriptionBanner } from '@/features/subscription/components';
 import { PhotoViewer } from '@/features/team/photo-viewer';
 import { useMemberPhoto } from '@/features/team/photos';
 import { FROM_HOME } from '@/hooks/use-home-back';
@@ -450,6 +451,9 @@ export default function HomeScreen() {
         <View style={styles.inner}>
           {/* Doğum günü şeridi (yalnızca paylaşan kişi için, o gün) */}
           <BirthdayStrip />
+
+          {/* Paket durumu (salt okunur, deneme sonu, ödeme gecikmesi; yoksa görünmez) */}
+          <SubscriptionBanner />
 
           {/* 1–3. Karşılama kartı: profil, hafta şeridi, özet */}
           <View style={[styles.hero, softShadow]}>

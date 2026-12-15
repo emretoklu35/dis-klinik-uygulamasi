@@ -118,8 +118,8 @@ export function SignInScreen() {
                 <Text style={styles.devTitle}>Yerel geliştirme</Text>
                 <Text style={styles.devText}>
                   Sahte demo hesaplar: sahip.hekim@demo.test, hekim@demo.test, yonetici@demo.test,
-                  resepsiyon@demo.test, asistan@demo.test, ekran@demo.test (resepsiyon tableti).
-                  Şifre: supabase/seed.sql dosyasında.
+                  resepsiyon@demo.test, asistan@demo.test, ekran@demo.test (resepsiyon tableti),
+                  platform@demo.test (yönetici paneli). Şifre: supabase/seed.sql dosyasında.
                 </Text>
               </View>
             ) : null}

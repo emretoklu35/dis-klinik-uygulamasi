@@ -152,6 +152,10 @@ export type SessionState =
   | { status: 'loading' }
   | { status: 'signedOut' }
   | { status: 'noClinic'; email: string }
+  /** Platform yöneticisi (uygulamayı satan taraf): yalnızca yönetici paneli açılır */
+  | { status: 'platform'; email: string }
+  /** Kliniği platform tarafından durdurulmuş */
+  | { status: 'suspended'; email: string; clinics: string[] }
   | { status: 'error'; message: string }
   | ReadySession;
 
@@ -210,7 +214,13 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
 
   // İlk sürüm tek klinik; ileride burada klinik seçimi yapılacak.
   const m = members?.[0];
-  if (!m || !m.clinics) return { status: 'noClinic', email };
+  if (!m || !m.clinics) {
+    const { data: acc } = await supabase.rpc('account_status');
+    const info = (acc ?? {}) as { platform_admin?: boolean; suspended?: string[] };
+    if (info.platform_admin) return { status: 'platform', email };
+    if (info.suspended?.length) return { status: 'suspended', email, clinics: info.suspended };
+    return { status: 'noClinic', email };
+  }
 
   const roles = (m.member_roles ?? []).map((r) => r.role);
   const c = m.clinics;

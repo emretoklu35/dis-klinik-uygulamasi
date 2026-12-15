@@ -5,6 +5,7 @@ import { Button, Card, CenteredMessage } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 
 import { KioskScreen } from '@/features/attendance/kiosk-screen';
+import { PlatformAdminScreen } from '@/features/platform/platform-admin-screen';
 
 import { useSession } from './session-context';
 import { SignInScreen } from './sign-in-screen';
@@ -36,6 +37,21 @@ export function SessionGate({ children }: { children: ReactNode }) {
               icon="business-outline"
               title="Bu hesap bir kliniğe bağlı değil"
               text={`${state.email} hesabının aktif bir klinik üyeliği yok. Klinik sahibinden davet isteyin.`}>
+              <Button label="Çıkış yap" variant="secondary" onPress={signOut} />
+            </CenteredMessage>
+          </Card>
+        </View>
+      );
+    case 'platform':
+      return <PlatformAdminScreen email={state.email} onSignOut={signOut} />;
+    case 'suspended':
+      return (
+        <View style={styles.center}>
+          <Card style={styles.card}>
+            <CenteredMessage
+              icon="pause-circle-outline"
+              title="Klinik hesabı durduruldu"
+              text={`${state.clinics.join(', ')} hesabı şu an kullanıma kapalı. Verileriniz silinmedi; yeniden açılması için bizimle iletişime geçin.`}>
               <Button label="Çıkış yap" variant="secondary" onPress={signOut} />
             </CenteredMessage>
           </Card>

@@ -136,6 +136,21 @@ export function ForgotPasswordScreen({
                     onPress={sendCode}
                     disabled={busy}
                   />
+                  <Pressable
+                    onPress={() => {
+                      if (!EMAIL_RE.test(email.trim())) {
+                        setError('Önce e-posta adresinizi yazın.');
+                        return;
+                      }
+                      setError(null);
+                      setInfo('E-postanıza gelen 6 haneli kodu girin ve şifrenizi belirleyin.');
+                      setStep('code');
+                    }}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }]}>
+                    <Text style={styles.linkText}>Kodum var</Text>
+                  </Pressable>
                 </>
               ) : (
                 <>

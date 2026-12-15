@@ -333,14 +333,14 @@ isOneToOne: false
                   ]
                 },"clinic_members": {
                   Row: {
-                    "clinic_id": string,"created_at": string,"display_name": string,"id": string,"status": Database["public"]['Enums']["member_status"],"user_id": string
+                    "clinic_id": string,"created_at": string,"display_name": string,"id": string,"photo_path": string | null,"status": Database["public"]['Enums']["member_status"],"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "clinic_id": string,"created_at"?: string,"display_name": string,"id"?: string,"status"?: Database["public"]['Enums']["member_status"],"user_id": string
+                    "clinic_id": string,"created_at"?: string,"display_name": string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id": string
                   }
                   Update: {
-                    "clinic_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"status"?: Database["public"]['Enums']["member_status"],"user_id"?: string
+                    "clinic_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -1951,6 +1951,9 @@ isOneToOne: false
                            },
 "set_leave_settings":
 { Args: { "p_clinic": string,"p_member": string,"p_opening": number,"p_override": number,"p_tracked": boolean }; Returns: undefined
+                           },
+"set_member_photo":
+{ Args: { "p_member": string,"p_path": string }; Returns: string
                            },
 "set_message_automation":
 { Args: { "p_clinic": string,"p_enabled": boolean,"p_kind": string }; Returns: undefined

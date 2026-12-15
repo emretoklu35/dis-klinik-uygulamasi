@@ -73,7 +73,7 @@ export default function LeavesScreen() {
       ) : (
         upcoming.slice(0, 12).map((l) => (
           <View key={l.id} style={styles.upRow}>
-            <Avatar name={nameOf(l.memberId)} size={32} />
+            <Avatar name={nameOf(l.memberId)} size={32} memberId={l.memberId} zoomable />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.label} numberOfLines={1}>
                 {l.memberId === member.id ? 'Siz' : nameOf(l.memberId)}

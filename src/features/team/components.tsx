@@ -2,9 +2,10 @@
  * Ekip ekranının parçaları: rehber kartları, doğum günleri, Profilim, kişi kartı, kim ne görür.
  */
 
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Badge, Button, Card, Chip, Divider, TextField, type BadgeTone } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
@@ -26,6 +27,8 @@ import {
   type TeamMember,
   type TodayState,
 } from './team';
+import { PhotoViewer } from './photo-viewer';
+import { removeMemberPhoto, uploadMyPhoto, useMemberPhoto } from './photos';
 
 const stateTone: Record<TodayState, BadgeTone> = {
   calisiyor: 'success',
@@ -38,11 +41,54 @@ export function Avatar({
   name,
   size = 40,
   muted,
+  memberId,
+  zoomable,
 }: {
   name: string;
   size?: number;
   muted?: boolean;
+  /** Verilirse kişinin profil fotoğrafı (varsa) baş harflerin yerine gösterilir */
+  memberId?: string;
+  /** Fotoğrafa dokununca büyük açılsın (satırın kendisi dokunulabilir değilse) */
+  zoomable?: boolean;
 }) {
+  const photo = useMemberPhoto(memberId);
+  const [open, setOpen] = useState(false);
+  if (photo && zoomable)
+    return (
+      <>
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`${name} fotoğrafını büyüt`}
+          style={({ pressed }) => pressed && { opacity: 0.8 }}>
+          <Image
+            source={{ uri: photo }}
+            style={[
+              { width: size, height: size, borderRadius: size / 2 },
+              muted && { opacity: 0.5 },
+            ]}
+          />
+        </Pressable>
+        <PhotoViewer uri={open ? photo : null} name={name} onClose={() => setOpen(false)} />
+      </>
+    );
+  if (photo)
+    return (
+      <Image
+        source={{ uri: photo }}
+        accessibilityLabel={name}
+        style={[
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: Colors.primarySoft,
+          },
+          muted && { opacity: 0.5 },
+        ]}
+      />
+    );
   return (
     <View
       style={[
@@ -125,7 +171,7 @@ export function DirectoryList({ members }: { members: TeamMember[] }) {
         <View key={m.id}>
           {i > 0 ? <Divider /> : null}
           <View style={styles.personRow}>
-            <Avatar name={m.name} />
+            <Avatar name={m.name} memberId={m.id} zoomable />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={styles.label} numberOfLines={1}>
                 {m.name}
@@ -160,7 +206,7 @@ export function BirthdaysThisMonth({ members }: { members: TeamMember[] }) {
       ) : (
         list.map((m) => (
           <View key={m.id} style={styles.personRow}>
-            <Avatar name={m.name} size={32} />
+            <Avatar name={m.name} size={32} memberId={m.id} zoomable />
             <Text style={[styles.label, { flex: 1 }]} numberOfLines={1}>
               {m.name}
             </Text>
@@ -178,6 +224,97 @@ export function BirthdaysThisMonth({ members }: { members: TeamMember[] }) {
 }
 
 // ----------------------------------------------------------------------------
+// Profil fotoğrafı: kişi kendi fotoğrafını çeker / seçer (kare kırpılır), değiştirir, kaldırır
+function MyPhoto() {
+  const { clinic, member } = useClinicSession();
+  const photo = useMemberPhoto(member.id);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const pick = async (from: 'kamera' | 'galeri') => {
+    setMsg(null);
+    if (from === 'kamera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return setMsg({ ok: false, text: 'Kamera izni verilmedi.' });
+    }
+    const opts: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+      exif: false,
+    };
+    const res =
+      from === 'kamera'
+        ? await ImagePicker.launchCameraAsync(opts)
+        : await ImagePicker.launchImageLibraryAsync(opts);
+    if (res.canceled || !res.assets[0]) return;
+    setBusy('Yükleniyor…');
+    try {
+      await uploadMyPhoto(clinic.id, member.id, res.assets[0].uri);
+      setMsg({ ok: true, text: 'Fotoğrafınız güncellendi.' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Fotoğraf yüklenemedi.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    setBusy('Kaldırılıyor…');
+    setMsg(null);
+    try {
+      await removeMemberPhoto(clinic.id, member.id, true);
+      setMsg({ ok: true, text: 'Fotoğraf kaldırıldı.' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Fotoğraf kaldırılamadı.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ gap: Spacing.md }}>
+      <View style={styles.personHead}>
+        <Avatar name={member.name} size={72} memberId={member.id} zoomable />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={styles.label}>Profil fotoğrafı</Text>
+          <Text style={styles.hint}>
+            Ana Sayfa&apos;da ve ekip rehberinde görünür; yalnızca klinik ekibi görür.
+          </Text>
+        </View>
+      </View>
+      <View style={styles.chips}>
+        <Button
+          label="Fotoğraf çek"
+          icon="camera-outline"
+          variant="secondary"
+          onPress={() => pick('kamera')}
+          disabled={!!busy}
+        />
+        <Button
+          label={photo ? 'Değiştir' : 'Galeriden seç'}
+          icon="images-outline"
+          variant="secondary"
+          onPress={() => pick('galeri')}
+          disabled={!!busy}
+        />
+        {photo ? (
+          <Button
+            label="Kaldır"
+            icon="trash-outline"
+            variant="secondary"
+            onPress={remove}
+            disabled={!!busy}
+          />
+        ) : null}
+      </View>
+      {busy ? <Text style={styles.hint}>{busy}</Text> : null}
+      <Message msg={msg} />
+    </View>
+  );
+}
+
 // Profilim: kişi kendi telefonlarını ve paylaşım tercihlerini düzenler
 // ----------------------------------------------------------------------------
 export function MyProfileCard({
@@ -226,6 +363,8 @@ export function MyProfileCard({
 
   return (
     <Card title="Profilim">
+      <MyPhoto />
+      <Divider />
       <Text style={styles.hint}>Bu bilgileri yalnızca siz ve yönetim değiştirebilir.</Text>
       <TextField
         label="İş telefonu / dahili (ekip görür)"
@@ -356,7 +495,7 @@ export function TeamList({
                   selected && styles.listRowSelected,
                   pressed && { opacity: 0.8 },
                 ]}>
-                <Avatar name={m.name} size={36} muted={m.status === 'pasif'} />
+                <Avatar name={m.name} size={36} muted={m.status === 'pasif'} memberId={m.id} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.label} numberOfLines={1}>
                     {m.name}
@@ -408,6 +547,7 @@ export function PersonCard({
   };
   const isDoctor = person.roles.includes('hekim');
   const passive = person.status === 'pasif';
+  const photo = useMemberPhoto(person.id);
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -463,7 +603,7 @@ export function PersonCard({
   return (
     <Card>
       <View style={styles.personHead}>
-        <Avatar name={person.name} size={52} muted={passive} />
+        <Avatar name={person.name} size={52} muted={passive} memberId={person.id} zoomable />
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text style={styles.personName}>{person.name}</Text>
           <View style={styles.chips}>
@@ -625,6 +765,21 @@ export function PersonCard({
               onPress={() => setConfirmPassive(true)}
             />
           )}
+          {/* Yönetim başkasının fotoğrafını yalnızca kaldırabilir (uygunsuz fotoğraf için) */}
+          {!person.isMe && photo && can('uye.yonet') ? (
+            <Button
+              label="Fotoğrafı kaldır"
+              icon="trash-outline"
+              variant="secondary"
+              disabled={busy}
+              onPress={() =>
+                void run(
+                  () => removeMemberPhoto(clinic.id, person.id, false),
+                  'Fotoğraf kaldırıldı.',
+                )
+              }
+            />
+          ) : null}
         </View>
       )}
     </Card>

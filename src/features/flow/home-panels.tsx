@@ -10,6 +10,7 @@ import { type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { appointmentBeforeReturn, isLate, useLabJobs } from '@/features/lab/lab-jobs';
 import { useConsentInbox } from '@/features/consent/consent';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
@@ -63,6 +64,7 @@ export function useInboxItems() {
   const { data: pendingAnamnesis } = usePendingAnamnesis();
   const { data: leaveInbox } = useLeaveInbox();
   const { data: consent } = useConsentInbox();
+  const { data: labJobs } = useLabJobs();
   const items: InboxItem[] = [];
   const add = (
     n: number | null,
@@ -162,6 +164,33 @@ export function useInboxItems() {
     cta: 'Takvim',
     href: '/takvim',
     people: people.unconfirmed,
+  });
+  const lateLab = labJobs.filter((j) => isLate(j));
+  add(lateLab.length, {
+    key: 'lab-gecikme',
+    icon: 'flask-outline',
+    tone: 'danger',
+    title: (n) => `Laboratuvardan ${n} iş gecikti`,
+    sub: [...new Set(lateLab.map((j) => j.labName))].join(', ') + ' · laboratuvarı arayın',
+    subDanger: true,
+    cta: 'Laboratuvar',
+    href: '/laboratuvar',
+    people: lateLab.map((j) => ({ patientId: j.patientId, name: `${j.patientName} · ${j.work}` })),
+  });
+  const earlyLab = labJobs.filter((j) => !isLate(j) && appointmentBeforeReturn(j));
+  add(earlyLab.length, {
+    key: 'lab-randevu',
+    icon: 'flask-outline',
+    tone: 'warning',
+    title: (n) => `${n} hastanın randevusu laboratuvar işi dönmeden önce`,
+    sub: 'Randevuyu kaydırın ya da laboratuvardan erken isteyin',
+    cta: 'Laboratuvar',
+    href: '/laboratuvar',
+    people: earlyLab.map((j) => ({
+      patientId: j.patientId,
+      name: `${j.patientName} · ${j.work}`,
+      start: j.nextStart,
+    })),
   });
   const kvkkSoon = people.kvkk.filter((p) => p.start).length;
   add(can('kvkk.takip') ? data.missingKvkk : 0, {

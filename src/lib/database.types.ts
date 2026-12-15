@@ -571,6 +571,82 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"lab_job_events": {
+                  Row: {
+                    "at": string,"by_member": string,"clinic_id": string,"due_on": string | null,"id": string,"job_id": string,"note": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"by_member": string,"clinic_id": string,"due_on"?: string | null,"id"?: string,"job_id": string,"note"?: string | null,"status": string
+                  }
+                  Update: {
+                    "at"?: string,"by_member"?: string,"clinic_id"?: string,"due_on"?: string | null,"id"?: string,"job_id"?: string,"note"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lab_job_events_clinic_id_by_member_fkey"
+      columns: ["clinic_id","by_member"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "lab_job_events_clinic_id_job_id_fkey"
+      columns: ["clinic_id","job_id"]
+isOneToOne: false
+      referencedRelation: "lab_jobs"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
+                },"lab_jobs": {
+                  Row: {
+                    "clinic_id": string,"created_at": string,"created_by": string,"doctor_member_id": string | null,"due_on": string | null,"id": string,"lab_id": string,"note": string | null,"patient_id": string,"sent_on": string,"shade": string | null,"status": string,"tooth": string | null,"treatment_id": string | null,"updated_at": string,"work": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"created_at"?: string,"created_by": string,"doctor_member_id"?: string | null,"due_on"?: string | null,"id"?: string,"lab_id": string,"note"?: string | null,"patient_id": string,"sent_on": string,"shade"?: string | null,"status"?: string,"tooth"?: string | null,"treatment_id"?: string | null,"updated_at"?: string,"work": string
+                  }
+                  Update: {
+                    "clinic_id"?: string,"created_at"?: string,"created_by"?: string,"doctor_member_id"?: string | null,"due_on"?: string | null,"id"?: string,"lab_id"?: string,"note"?: string | null,"patient_id"?: string,"sent_on"?: string,"shade"?: string | null,"status"?: string,"tooth"?: string | null,"treatment_id"?: string | null,"updated_at"?: string,"work"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lab_jobs_clinic_id_created_by_fkey"
+      columns: ["clinic_id","created_by"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "lab_jobs_clinic_id_doctor_member_id_fkey"
+      columns: ["clinic_id","doctor_member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "lab_jobs_clinic_id_lab_id_fkey"
+      columns: ["clinic_id","lab_id"]
+isOneToOne: false
+      referencedRelation: "labs"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "lab_jobs_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patient_balances"
+      referencedColumns: ["clinic_id","patient_id"]
+    },{
+      foreignKeyName: "lab_jobs_clinic_id_patient_id_fkey"
+      columns: ["clinic_id","patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "lab_jobs_clinic_id_treatment_id_fkey"
+      columns: ["clinic_id","treatment_id"]
+isOneToOne: false
+      referencedRelation: "treatments"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"lab_statements": {
                   Row: {
                     "cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"created_by_name": string | null,"currency": string,"id": string,"invoice_date": string,"invoice_no": string | null,"lab_id": string,"note": string | null,"period_end": string,"period_start": string,"rate": number,"total_original": number
@@ -1820,6 +1896,9 @@ isOneToOne: false
               "code": string,"expires_at": string
             }[]
                            },
+"create_lab_job":
+{ Args: { "p_clinic": string,"p_doctor": string,"p_due_on": string,"p_lab": string,"p_lab_name": string,"p_note": string,"p_patient": string,"p_sent_on": string,"p_shade": string,"p_tooth": string,"p_treatment": string,"p_work": string }; Returns: string
+                           },
 "create_lab_statement":
 { Args: { "p_clinic": string,"p_currency": string,"p_from": string,"p_invoice_date": string,"p_invoice_no": string,"p_items": Json,"p_lab": string,"p_lab_name": string,"p_note": string,"p_rate": number,"p_to": string,"p_total": number }; Returns: string
                            },
@@ -1854,6 +1933,11 @@ isOneToOne: false
 "lab_candidates":
 { Args: { "p_clinic": string,"p_from": string,"p_to": string }; Returns: {
               "doctor_member_id": string,"doctor_name": string,"expensed": number,"kind": Database["public"]['Enums']["treatment_kind"],"patient_name": string,"performed_on": string,"procedure": string,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string
+            }[]
+                           },
+"lab_job_list":
+{ Args: { "p_clinic": string,"p_patient"?: string }; Returns: {
+              "created_at": string,"doctor_member_id": string,"doctor_name": string,"due_on": string,"id": string,"lab_id": string,"lab_name": string,"next_start": string,"note": string,"patient_id": string,"patient_name": string,"sent_on": string,"shade": string,"status": string,"tooth": string,"treatment_id": string,"updated_at": string,"work": string
             }[]
                            },
 "leave_balances":
@@ -1979,6 +2063,9 @@ isOneToOne: false
                            },
 "set_discount_limit":
 { Args: { "p_clinic": string,"p_pct": number }; Returns: undefined
+                           },
+"set_lab_job_status":
+{ Args: { "p_due_on": string,"p_job": string,"p_note": string,"p_status": string }; Returns: undefined
                            },
 "set_leave_settings":
 { Args: { "p_clinic": string,"p_member": string,"p_opening": number,"p_override": number,"p_tracked": boolean }; Returns: undefined

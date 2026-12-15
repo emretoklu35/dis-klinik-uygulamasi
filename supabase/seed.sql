@@ -508,3 +508,50 @@ select 'c0000000-0000-4000-8000-000000000001', v.member::uuid, v.f::date, v.l::d
     ('b0000000-0000-4000-8000-000000000004', '2026-12-28', '2026-12-31', null, null, null, 'yillik', 'Yılbaşı', 'bekliyor'),
     ('b0000000-0000-4000-8000-000000000007', '2026-10-06', '2026-10-06', null, null, null, 'mazeret', null, 'onaylandi')
   ) v(member, f, l, s, e, half, reason, note, status);
+
+-- Demo laboratuvar işleri (sahte): gecikmiş, provada, takılacak, laboratuvarda ve takılmış örnekler.
+-- Tarihler bugüne göre verilir; resepsiyon kaydetmiş gibi görünür.
+insert into public.labs (clinic_id, name) values
+  ('c0000000-0000-4000-8000-000000000001', 'Örnek Dental Lab'),
+  ('c0000000-0000-4000-8000-000000000001', 'Demo Diş Laboratuvarı')
+on conflict (clinic_id, name) do nothing;
+
+with v(id, patient, lab, doctor, work, tooth, shade, status, sent, due, note) as (values
+  ('f1000000-0000-4000-8000-000000000001'::uuid, 'e0000000-0000-4000-8000-000000000003'::uuid, 'Örnek Dental Lab',
+   'b0000000-0000-4000-8000-000000000001'::uuid, 'Zirkonyum kron', '36', 'A2', 'labda', -9, -2, 'Ölçü ve kapanış kaydı gönderildi'),
+  ('f1000000-0000-4000-8000-000000000002'::uuid, 'e0000000-0000-4000-8000-000000000001'::uuid, 'Demo Diş Laboratuvarı',
+   'b0000000-0000-4000-8000-000000000002'::uuid, 'Köprü', '14-16', 'A3', 'provada', -6, -1, null),
+  ('f1000000-0000-4000-8000-000000000003'::uuid, 'e0000000-0000-4000-8000-000000000002'::uuid, 'Örnek Dental Lab',
+   'b0000000-0000-4000-8000-000000000001'::uuid, 'İmplant üstü kron', '46', 'B1', 'hazir', -10, -1, null),
+  ('f1000000-0000-4000-8000-000000000004'::uuid, 'e0000000-0000-4000-8000-000000000006'::uuid, 'Demo Diş Laboratuvarı',
+   'b0000000-0000-4000-8000-000000000002'::uuid, 'Gece plağı', null, null, 'labda', -2, 4, null),
+  ('f1000000-0000-4000-8000-000000000005'::uuid, 'e0000000-0000-4000-8000-000000000001'::uuid, 'Örnek Dental Lab',
+   'b0000000-0000-4000-8000-000000000001'::uuid, 'E-max kron', '21', 'A1', 'takildi', -30, -20, null)
+)
+insert into public.lab_jobs (id, clinic_id, patient_id, lab_id, doctor_member_id, work, tooth, shade, status,
+                             sent_on, due_on, note, created_by)
+select v.id, 'c0000000-0000-4000-8000-000000000001', v.patient,
+       (select l.id from public.labs l where l.clinic_id = 'c0000000-0000-4000-8000-000000000001' and l.name = v.lab),
+       v.doctor, v.work, v.tooth, v.shade, v.status, current_date + v.sent, current_date + v.due, v.note,
+       'b0000000-0000-4000-8000-000000000004'
+  from v
+on conflict (id) do nothing;
+
+-- Geçmiş: gönderim + (varsa) ara adımlar
+insert into public.lab_job_events (clinic_id, job_id, status, due_on, note, by_member, at)
+select 'c0000000-0000-4000-8000-000000000001', e.job, e.status, e.due, e.note,
+       'b0000000-0000-4000-8000-000000000004', current_date + e.day + time '10:00'
+  from (values
+    ('f1000000-0000-4000-8000-000000000001'::uuid, 'labda', current_date - 2, 'Ölçü ve kapanış kaydı gönderildi', -9),
+    ('f1000000-0000-4000-8000-000000000002'::uuid, 'labda', current_date - 1, null, -6),
+    ('f1000000-0000-4000-8000-000000000002'::uuid, 'provada', null, 'Prova yarın hastada denenecek', -1),
+    ('f1000000-0000-4000-8000-000000000003'::uuid, 'labda', current_date - 3, null, -10),
+    ('f1000000-0000-4000-8000-000000000003'::uuid, 'provada', null, null, -5),
+    ('f1000000-0000-4000-8000-000000000003'::uuid, 'labda', current_date - 1, 'Renk bir ton açılacak', -4),
+    ('f1000000-0000-4000-8000-000000000003'::uuid, 'hazir', null, null, -1),
+    ('f1000000-0000-4000-8000-000000000004'::uuid, 'labda', current_date + 4, null, -2),
+    ('f1000000-0000-4000-8000-000000000005'::uuid, 'labda', current_date - 20, null, -30),
+    ('f1000000-0000-4000-8000-000000000005'::uuid, 'hazir', null, null, -21),
+    ('f1000000-0000-4000-8000-000000000005'::uuid, 'takildi', null, null, -19)
+  ) e(job, status, due, note, day)
+ where not exists (select 1 from public.lab_job_events x where x.job_id = e.job);

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheet, SheetOption } from '@/components/bottom-sheet';
 import { Button, Chip, Segmented, TextField } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { usePriceList, type PriceItem } from '@/features/payments/payments';
+import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
 import { needsCompletionRadiograph } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
 import { formatDateInput, parseDateInput, todayKey } from '@/lib/dates';
@@ -100,6 +100,10 @@ export function TreatmentForm({
     setPickPrice(false);
     setPriceQuery('');
   };
+  // Ücret boşsa fiyat listesinden öneri (işlem adına göre)
+  const suggestion = amountText.trim()
+    ? undefined
+    : matchPrice(procedure || (kind ? treatmentKindLabels[kind] : ''), prices);
   const [note, setNote] = useState(t?.note ?? '');
   const [errors, setErrors] = useState<
     Partial<Record<'date' | 'kind' | 'tooth' | 'amount' | 'form', string>>
@@ -271,6 +275,18 @@ export function TreatmentForm({
               <Text style={styles.link}>Fiyat listesinden seç</Text>
             </Pressable>
           ) : null}
+          {suggestion ? (
+            <Pressable
+              onPress={() => choosePrice(suggestion)}
+              accessibilityRole="button"
+              accessibilityLabel={`Fiyat listesindeki ${formatTL(suggestion.amount)} ücreti uygula`}
+              style={({ pressed }) => [styles.suggest, pressed && { opacity: 0.7 }]}>
+              <Text style={styles.suggestText}>
+                Ücret boş. Fiyat listesinde “{suggestion.name}”: {formatTL(suggestion.amount)}
+              </Text>
+              <Text style={styles.link}>Uygula</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       <TextField
@@ -384,6 +400,15 @@ const styles = StyleSheet.create({
   },
   warnText: { fontSize: 13, color: Colors.warning },
   link: { fontSize: 14, fontWeight: '600', color: Colors.primary },
+  suggest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.warningSoft,
+  },
+  suggestText: { flex: 1, fontSize: 13, color: Colors.text, lineHeight: 18 },
   lockedBox: {
     gap: 4,
     padding: Spacing.md,

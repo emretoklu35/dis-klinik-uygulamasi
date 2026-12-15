@@ -39,6 +39,7 @@ import {
   usePlanCosts,
 } from '@/features/costs/plan-costs';
 import { Odontogram } from '@/features/notes/odontogram';
+import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
 import { parseTeeth, type ToothState } from '@/features/notes/teeth';
 import type { Radiograph } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
@@ -291,6 +292,15 @@ export function TreatmentPlansTab({
   const [discounting, setDiscounting] = useState(false);
   // İndirim yalnızca ücreti olan ve henüz tamamlanmamış işlemlere
   const discountable = openItems.filter((t) => t.amount != null && t.status !== 'tamamlandi');
+  // Ücreti girilmemiş işlemler: proforma toplamına girmez; tamamlanmamışlar listeden doldurulur
+  const { data: prices } = usePriceList(showMoney);
+  const [filling, setFilling] = useState(false);
+  const unpriced = showMoney ? openItems.filter((t) => t.amount == null) : [];
+  const fillable = unpriced.filter((t) => t.status !== 'tamamlandi');
+  const canFill =
+    canWrite &&
+    !openPlan?.lockedAt &&
+    fillable.some((t) => matchPrice(t.procedure, prices) !== undefined);
   const costs = usePlanCosts(
     openPlanId,
     openItems.map((t) => t.id),
@@ -738,6 +748,44 @@ export function TreatmentPlansTab({
               · indirim {formatTL(listSum(openItems) - sum(openItems))}
             </Text>
           ) : null}
+          {unpriced.length > 0 && !filling ? (
+            <View style={styles.priceBanner}>
+              <Ionicons name="alert-circle-outline" size={18} color={Colors.warning} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={styles.priceBannerText}>
+                  {unpriced.length} işlemin ücreti girilmemiş; plan toplamına ve proformaya girmez.
+                  {unpriced.length > fillable.length
+                    ? ' Tamamlanmış işlemin ücreti girilirse hastanın borcuna eklenir; onları tek tek düzenleyin.'
+                    : ''}
+                  {openPlan.lockedAt ? ' Kilitli planda ücret değiştirilemez.' : ''}
+                </Text>
+                {canFill ? (
+                  <Button
+                    label="Fiyat listesinden doldur"
+                    icon="pricetag-outline"
+                    variant="secondary"
+                    onPress={() => {
+                      setEditor(null);
+                      setDiscounting(false);
+                      setFilling(true);
+                    }}
+                  />
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+          {filling && canFill ? (
+            <FillPricesForm
+              key={openPlan.id}
+              items={fillable}
+              prices={prices}
+              onCancel={() => setFilling(false)}
+              onDone={() => {
+                setFilling(false);
+                onChanged();
+              }}
+            />
+          ) : null}
           {editor ? (
             <TreatmentForm
               key={editor.mode === 'edit' ? editor.treatment.id : `yeni-${openPlan.id}`}
@@ -777,7 +825,13 @@ export function TreatmentPlansTab({
                       {t.note ? ` · ${t.note}` : ''}
                     </Text>
                   </View>
-                  {showMoney && t.amount != null ? <Price t={t} /> : null}
+                  {showMoney ? (
+                    t.amount != null ? (
+                      <Price t={t} />
+                    ) : (
+                      <Text style={styles.noPrice}>Ücret yok</Text>
+                    )
+                  ) : null}
                   <Badge label={treatmentStatusLabels[t.status]} tone={statusTone[t.status]} />
                 </Pressable>
                 {costs.canWrite || costs.canRead ? (
@@ -796,6 +850,95 @@ export function TreatmentPlansTab({
         </Card>
       ) : null}
     </>
+  );
+}
+
+/** Ücreti boş, tamamlanmamış işlemleri fiyat listesindeki karşılığıyla toplu doldurur */
+function FillPricesForm({
+  items,
+  prices,
+  onCancel,
+  onDone,
+}: {
+  items: Treatment[];
+  prices: PriceItem[];
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const rows = items.map((t) => ({ t, match: matchPrice(t.procedure, prices) }));
+  const [picked, setPicked] = useState(
+    () => new Set(rows.filter((r) => r.match).map((r) => r.t.id)),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = rows.filter((r) => r.match && picked.has(r.t.id));
+  const toggle = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const apply = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      for (const r of chosen)
+        await patientRepository.setTreatmentPrice(r.t.id, r.match!.amount, r.match!.id);
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ücretler kaydedilemedi.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.inlineForm}>
+      <Text style={styles.formTitle}>Fiyat listesinden doldur</Text>
+      <Text style={styles.sub}>
+        İşlem adına uyan fiyat önerildi. Uymayanların işaretini kaldırın; listede olmayanlara ücreti
+        işleme dokunup elle girin.
+      </Text>
+      {rows.map(({ t, match }) => {
+        const on = !!match && picked.has(t.id);
+        return (
+          <Pressable
+            key={t.id}
+            onPress={match ? () => toggle(t.id) : undefined}
+            disabled={!match}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on, disabled: !match }}
+            style={styles.fillRow}>
+            <Ionicons
+              name={on ? 'checkbox' : 'square-outline'}
+              size={20}
+              color={match ? Colors.primary : Colors.border}
+            />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.itemTitle}>
+                {t.tooth ? <Text style={styles.toothNo}>{t.tooth} · </Text> : null}
+                {t.procedure}
+              </Text>
+              <Text style={styles.sub}>
+                {match ? `Listede: ${match.name}` : 'Fiyat listesinde karşılığı yok'}
+              </Text>
+            </View>
+            {match ? <Text style={styles.amount}>{formatTL(match.amount)}</Text> : null}
+          </Pressable>
+        );
+      })}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.actions}>
+        <Button label="Vazgeç" variant="secondary" onPress={onCancel} disabled={saving} />
+        <Button
+          label={saving ? 'Kaydediliyor…' : `Uygula (${chosen.length})`}
+          icon="checkmark"
+          onPress={apply}
+          disabled={saving || chosen.length === 0}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -959,4 +1102,15 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primarySoft,
   },
   lockBannerText: { flex: 1, fontSize: 13, color: Colors.primaryDeep },
+  priceBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.warningSoft,
+  },
+  priceBannerText: { fontSize: 13, color: Colors.text, lineHeight: 18 },
+  noPrice: { fontSize: 12, fontFamily: Fonts.bodyMedium, color: Colors.warning },
+  fillRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 6 },
 });

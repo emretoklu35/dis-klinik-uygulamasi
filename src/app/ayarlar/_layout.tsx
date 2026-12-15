@@ -27,6 +27,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="onam" options={{ title: 'Onam Kuralları' }} />
       <Stack.Screen name="randevu-sureleri" options={{ title: 'Randevu Süreleri' }} />
       <Stack.Screen name="ekip" options={{ title: 'Ekip' }} />
+      <Stack.Screen name="bildirimler" options={{ title: 'Bildirim Tercihleri' }} />
     </Stack>
   );
 }

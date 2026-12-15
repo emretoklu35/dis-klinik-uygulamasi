@@ -138,3 +138,52 @@ export function timeAgo(iso: string, now = Date.now()) {
   if (h < 24) return `${h} sa önce`;
   return `${Math.round(h / 24)} gün önce`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Bildirim tercihleri: kişi kendisine düşen türleri tek tek kapatabilir
+// ---------------------------------------------------------------------------------------------
+export const NOTIFICATION_KIND_INFO: Record<NotificationKind, { label: string; hint: string }> = {
+  geldi: { label: 'Hastam geldi', hint: 'Resepsiyon hastanızı "geldi" işaretleyince' },
+  randevu_yeni: { label: 'Yeni randevu', hint: 'Size randevu eklenince ya da aktarılınca' },
+  randevu_degisti: { label: 'Randevu değişti', hint: 'Saat değişince ya da başka hekime geçince' },
+  randevu_iptal: { label: 'Randevu iptal', hint: 'Randevunuz iptal edilince' },
+  cagri: { label: 'Hasta çağrılıyor', hint: 'Hekim hastayı koltuğa çağırınca' },
+  onam: { label: 'Onam isteniyor', hint: 'Hekim imzalı tedavi onamı isteyince' },
+  gorev: { label: 'Görev atandı', hint: 'Size görev verilince' },
+  izin_talep: { label: 'İzin talebi', hint: 'Ekipten yeni izin talebi gelince' },
+  izin_yanit: { label: 'İzin yanıtı', hint: 'İzin talebiniz onaylanınca ya da reddedilince' },
+};
+
+/** Kişinin rolüne göre alabileceği bildirim türleri (ekranda yalnızca bunlar gösterilir) */
+export function receivableKinds(roles: string[], canManage: boolean): NotificationKind[] {
+  const kinds: NotificationKind[] = [];
+  if (roles.includes('hekim'))
+    kinds.push('geldi', 'randevu_yeni', 'randevu_degisti', 'randevu_iptal');
+  if (roles.includes('resepsiyonist') || roles.includes('asistan')) kinds.push('cagri', 'onam');
+  kinds.push('gorev');
+  if (canManage) kinds.push('izin_talep');
+  kinds.push('izin_yanit');
+  return kinds;
+}
+
+export function useNotificationMutes() {
+  const { member } = useClinicSession();
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('notification_mutes')
+      .select('kinds')
+      .eq('member_id', member.id)
+      .maybeSingle();
+    if (error) throw toAppError(error, 'Bildirim tercihleri yüklenemedi.');
+    return (data?.kinds ?? []) as NotificationKind[];
+  }, [member.id]);
+  return useFocusLoad<NotificationKind[]>(load, [], 'Bildirim tercihleri yüklenemedi.');
+}
+
+export async function saveNotificationMutes(clinicId: string, kinds: NotificationKind[]) {
+  const { error } = await supabase.rpc('set_notification_mutes', {
+    p_clinic: clinicId,
+    p_kinds: kinds,
+  });
+  if (error) throw toAppError(error, 'Tercih kaydedilemedi.');
+}

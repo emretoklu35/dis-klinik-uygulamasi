@@ -819,6 +819,32 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"notification_mutes": {
+                  Row: {
+                    "clinic_id": string,"kinds": (string)[],"member_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clinic_id": string,"kinds"?: (string)[],"member_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "clinic_id"?: string,"kinds"?: (string)[],"member_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_mutes_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    },{
+      foreignKeyName: "notification_mutes_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: true
+      referencedRelation: "clinic_members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notifications": {
                   Row: {
                     "appointment_id": string | null,"body": string,"clinic_id": string,"created_at": string,"id": string,"kind": string,"leave_id": string | null,"member_id": string,"patient_id": string | null,"read_at": string | null,"task_id": string | null,"title": string
@@ -1965,6 +1991,9 @@ isOneToOne: false
                            },
 "set_next_visit":
 { Args: { "p_after_days": number,"p_appointment": string,"p_duration": number,"p_note": string,"p_procedure": string }; Returns: string
+                           },
+"set_notification_mutes":
+{ Args: { "p_clinic": string,"p_kinds": (string)[] }; Returns: undefined
                            },
 "set_proforma_options":
 { Args: { "p_clinic": string,"p_options": Json }; Returns: undefined

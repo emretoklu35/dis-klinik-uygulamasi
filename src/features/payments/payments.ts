@@ -5,6 +5,7 @@
 
 import { useCallback } from 'react';
 
+import { normalizeForSearch } from '@/features/patients/utils';
 import { useClinicSession } from '@/features/session/session-context';
 import type { Database } from '@/lib/database.types';
 import { toAppError, unwrap } from '@/lib/db-errors';
@@ -479,6 +480,15 @@ export function usePatientAccount(patientId: string | undefined) {
     return paymentRepository.getAccount(clinic.id, patientId!);
   }, [clinic.id, patientId, enabled, all]);
   return useFocusLoad<PatientAccount | null>(load, null, 'Ödemeler yüklenemedi.');
+}
+
+/** Tedavi adına en iyi uyan aktif fiyat kalemi ("Kanal tedavisi (1. seans)" → "Kanal tedavisi") */
+export function matchPrice(procedure: string, prices: PriceItem[]) {
+  const p = normalizeForSearch(procedure.trim());
+  if (!p) return undefined;
+  return prices
+    .filter((i) => i.active && p.startsWith(normalizeForSearch(i.name)))
+    .sort((a, b) => b.name.length - a.name.length)[0];
 }
 
 export function usePriceList(enabled = true) {

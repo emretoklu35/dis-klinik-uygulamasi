@@ -232,6 +232,16 @@ export default function ProformaScreen() {
           planın tamamı içindir.
         </Text>
       ) : null}
+      {priced && items.some((t) => t.amount == null) ? (
+        <View style={styles.priceWarn} accessibilityRole="alert">
+          <Ionicons name="alert-circle-outline" size={18} color={Colors.warning} />
+          <Text style={styles.priceWarnText}>
+            {items.filter((t) => t.amount == null).length} işlemin ücreti girilmemiş; belgede “—”
+            görünür ve toplama girmez. Ücretleri hastanın Tedavi Planları sekmesinden “Fiyat
+            listesinden doldur” ile tamamlayabilirsiniz.
+          </Text>
+        </View>
+      ) : null}
       {error && !signing ? <Text style={styles.error}>{error}</Text> : null}
 
       <View style={sideBySide ? styles.split : undefined}>
@@ -515,6 +525,15 @@ const styles = StyleSheet.create({
   },
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, justifyContent: 'flex-end' },
   error: { fontSize: 13, color: Colors.danger },
+  priceWarn: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.warningSoft,
+  },
+  priceWarnText: { flex: 1, fontSize: 13, color: Colors.text, lineHeight: 18 },
   doc: {
     gap: Spacing.md,
     padding: Spacing.lg,

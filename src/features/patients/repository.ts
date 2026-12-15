@@ -47,6 +47,8 @@ export interface PatientRepository {
     input: TreatmentInput,
   ): Promise<void>;
   updateTreatment(id: string, input: TreatmentInput): Promise<void>;
+  /** Yalnızca ücreti ve bağlı fiyat kalemini yazar (fiyat listesinden doldurma) */
+  setTreatmentPrice(id: string, amount: number, priceItemId: string): Promise<void>;
   listPlans(patientId: string): Promise<TreatmentPlan[]>;
   /** Yeni plan; hastanın uygulanan planı yoksa bu plan uygulanır. Kimliğini döner. */
   createPlan(
@@ -436,6 +438,18 @@ class SupabasePatientRepository implements PatientRepository {
         .select('id')
         .single(),
       'Tedavi kaydedilemedi.',
+    );
+  }
+
+  async setTreatmentPrice(id: string, amount: number, priceItemId: string) {
+    unwrap(
+      await supabase
+        .from('treatments')
+        .update({ amount, price_item_id: priceItemId })
+        .eq('id', id)
+        .select('id')
+        .single(),
+      'Ücret kaydedilemedi.',
     );
   }
 

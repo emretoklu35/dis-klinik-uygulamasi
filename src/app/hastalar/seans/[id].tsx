@@ -45,7 +45,12 @@ import { healthRepository, isMajorKind, useHealthSummary } from '@/features/pati
 import { usePatient, useTreatmentPlans } from '@/features/patients/hooks';
 import type { Treatment } from '@/features/patients/types';
 import { fullName, normalizeForSearch, treatmentStatusLabels } from '@/features/patients/utils';
-import { usePatientAccount, usePriceList, type PriceItem } from '@/features/payments/payments';
+import {
+  matchPrice,
+  usePatientAccount,
+  usePriceList,
+  type PriceItem,
+} from '@/features/payments/payments';
 import { useClinicSession } from '@/features/session/session-context';
 import { formatQty, useStockItems, type StockItem } from '@/features/stock/stock';
 import { addDays, formatDayLong, todayKey, toClinicLocal } from '@/lib/dates';
@@ -59,14 +64,6 @@ type Extra = {
   amount?: number;
 };
 type Usage = { itemId: string; quantity: number; lotNo?: string };
-
-/** Tedavi adına en iyi uyan fiyat listesi kalemi ("Kanal tedavisi (1. seans)" → "Kanal tedavisi") */
-function matchPrice(procedure: string, prices: PriceItem[]) {
-  const p = normalizeForSearch(procedure);
-  return prices
-    .filter((i) => i.active && p.startsWith(normalizeForSearch(i.name)))
-    .sort((a, b) => b.name.length - a.name.length)[0];
-}
 
 /** Son kullanma tarihi en yakın, süresi geçmemiş parti (önce o kullanılır) */
 function firstLot(item: StockItem) {

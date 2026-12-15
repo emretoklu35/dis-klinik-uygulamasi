@@ -28,6 +28,7 @@ function ItemEditor({
   const canWrite = can('fiyat.yaz');
   const [amountText, setAmountText] = useState(kurusToInput(item.amount));
   const [note, setNote] = useState('');
+  const [nameEn, setNameEn] = useState(item.nameEn ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -85,6 +86,29 @@ function ItemEditor({
                 onChangeText={setNote}
                 placeholder="Ör. Malzeme zammı"
                 hint="Yeni fiyat bundan sonra eklenen borçlara uygulanır; eski borçlar değişmez."
+              />
+            </View>
+          </View>
+          <View style={styles.row}>
+            <View style={[styles.col, { flexBasis: 280 }]}>
+              <TextField
+                label="İngilizce adı (proforma için)"
+                value={nameEn}
+                onChangeText={setNameEn}
+                placeholder="Ör. Zirconia crown"
+                hint="Proforma İngilizce hazırlanırken bu ad yazılır."
+              />
+            </View>
+            <View style={{ justifyContent: 'flex-end' }}>
+              <Button
+                label="Adı kaydet"
+                variant="secondary"
+                disabled={busy || nameEn.trim() === (item.nameEn ?? '')}
+                onPress={() =>
+                  void run(() =>
+                    paymentRepository.updatePriceItem(item.id, { nameEn: nameEn.trim() || null }),
+                  )
+                }
               />
             </View>
           </View>
@@ -208,6 +232,7 @@ export default function PriceListScreen() {
                 style={({ pressed }) => [styles.item, pressed && { opacity: 0.7 }]}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[styles.name, !item.active && styles.inactive]}>{item.name}</Text>
+                  {item.nameEn ? <Text style={styles.muted}>EN: {item.nameEn}</Text> : null}
                   <Text style={styles.muted}>
                     {item.updatedByName
                       ? `Son değişiklik: ${item.updatedByName} · ${formatDateTime(item.updatedAt)}`

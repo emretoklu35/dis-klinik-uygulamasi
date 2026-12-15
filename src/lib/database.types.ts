@@ -353,14 +353,14 @@ isOneToOne: false
                   ]
                 },"clinics": {
                   Row: {
-                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
+                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"proforma_options": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Update: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Relationships: [
                     
@@ -1143,14 +1143,14 @@ isOneToOne: false
                   ]
                 },"price_list_items": {
                   Row: {
-                    "active": boolean,"amount": number,"change_note": string | null,"clinic_id": string,"created_at": string,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                    "active": boolean,"amount": number,"change_note": string | null,"clinic_id": string,"created_at": string,"id": string,"name": string,"name_en": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"amount": number,"change_note"?: string | null,"clinic_id": string,"created_at"?: string,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean,"amount": number,"change_note"?: string | null,"clinic_id": string,"created_at"?: string,"id"?: string,"name": string,"name_en"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "active"?: boolean,"amount"?: number,"change_note"?: string | null,"clinic_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean,"amount"?: number,"change_note"?: string | null,"clinic_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"name_en"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1864,6 +1864,11 @@ isOneToOne: false
               "commission": number,"commission_rate": number,"lab": number,"material": number,"material_unpriced": boolean,"procedure": string,"profit": number,"revenue": number,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string
             }[]
                            },
+"procedure_translations":
+{ Args: { "p_clinic": string }; Returns: {
+              "id": string,"name": string,"name_en": string
+            }[]
+                           },
 "queue_messages":
 { Args: { "p_body": string,"p_channel": string,"p_clinic": string,"p_kind": string,"p_patients": (string)[] }; Returns: {
               "queued": number,"skipped": number
@@ -1960,6 +1965,9 @@ isOneToOne: false
                            },
 "set_next_visit":
 { Args: { "p_after_days": number,"p_appointment": string,"p_duration": number,"p_note": string,"p_procedure": string }; Returns: string
+                           },
+"set_proforma_options":
+{ Args: { "p_clinic": string,"p_options": Json }; Returns: undefined
                            },
 "set_routine_active":
 { Args: { "p_active": boolean,"p_routine": string }; Returns: undefined

@@ -25,6 +25,8 @@ export type Cancellation = { at: string; byName: string; reason: string };
 export type PriceItem = {
   id: string;
   name: string;
+  /** Proforma İngilizce hazırlanırken kullanılan ad */
+  nameEn?: string;
   amount: number;
   active: boolean;
   updatedByName?: string;
@@ -158,7 +160,7 @@ export const paymentRepository = {
     const [rows, name] = await Promise.all([
       supabase
         .from('price_list_items')
-        .select('id, name, amount, active, updated_by, updated_at')
+        .select('id, name, name_en, amount, active, updated_by, updated_at')
         .eq('clinic_id', clinicId)
         .order('name'),
       memberNames(clinicId),
@@ -166,6 +168,7 @@ export const paymentRepository = {
     return unwrap(rows, 'Fiyat listesi yüklenemedi.').map((r) => ({
       id: r.id,
       name: r.name,
+      nameEn: r.name_en ?? undefined,
       amount: r.amount,
       active: r.active,
       updatedByName: r.updated_by ? name(r.updated_by) : undefined,
@@ -202,13 +205,17 @@ export const paymentRepository = {
     );
   },
 
-  async updatePriceItem(id: string, changes: { amount?: number; active?: boolean; note?: string }) {
+  async updatePriceItem(
+    id: string,
+    changes: { amount?: number; active?: boolean; note?: string; nameEn?: string | null },
+  ) {
     unwrap(
       await supabase
         .from('price_list_items')
         .update({
           ...(changes.amount !== undefined ? { amount: changes.amount } : {}),
           ...(changes.active !== undefined ? { active: changes.active } : {}),
+          ...(changes.nameEn !== undefined ? { name_en: changes.nameEn } : {}),
           change_note: changes.note ?? null,
         })
         .eq('id', id)

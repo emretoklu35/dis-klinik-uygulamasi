@@ -134,6 +134,7 @@ type QuickKey =
   | 'takip'
   | 'aktivite'
   | 'stok'
+  | 'laboratuvar'
   | 'mesai'
   | 'izin'
   | 'ayarlar';
@@ -183,9 +184,16 @@ const QUICK_CATALOG: Record<QuickKey, Omit<QuickActionDef, 'key'>> = {
   },
   gorevVer: {
     icon: 'paper-plane-outline',
-    label: 'Görev Ver',
+    label: 'Görevler',
     href: { pathname: '/gorevler', params: { sekme: 'verdiklerim' } },
     permission: 'gorev.yaz',
+    ...P,
+  },
+  laboratuvar: {
+    icon: 'flask-outline',
+    label: 'Laboratuvar',
+    href: { pathname: '/gorevler', params: { sekme: 'laboratuvar' } },
+    permission: 'lab.takip',
     ...P,
   },
   performans: {
@@ -306,7 +314,10 @@ const ROLE_ACTIONS: { role: ClinicRole; keys: QuickKey[] }[] = [
       'aktivite',
     ],
   },
-  { role: 'asistan', keys: ['gunum', 'stok', 'hastalar', 'izin', 'mesai', 'aktivite'] },
+  {
+    role: 'asistan',
+    keys: ['gunum', 'laboratuvar', 'stok', 'hastalar', 'izin', 'mesai', 'aktivite'],
+  },
   { role: 'muhasebe', keys: ['kasa', 'taksitler', 'raporlar', 'izin', 'mesai', 'aktivite'] },
 ];
 

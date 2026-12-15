@@ -20,6 +20,7 @@ import { isActive } from '@/features/appointments/utils';
 import { usePatient, useTreatmentPlans, useTreatmentSummaries } from '@/features/patients/hooks';
 import { MedicalCard } from '@/features/patients/medical-card';
 import { PatientMessagesCard } from '@/features/patients/patient-messages';
+import { LabJobsCard } from '@/features/lab/lab-jobs-card';
 import { DocumentsCard } from '@/features/patients/documents-card';
 import { PrefsCard } from '@/features/patients/prefs-card';
 import { TreatmentPlansTab } from '@/features/patients/treatment-plans';
@@ -563,6 +564,15 @@ export default function PatientDetailScreen() {
                 onChanged={reload}
                 style={gridItem}
                 autoUpload={belge === 'anamnez' || belge === 'tedavi_onam' ? belge : undefined}
+              />
+            ) : null}
+
+            {can('lab.takip') ? (
+              <LabJobsCard
+                key={`lab-${patient.id}`}
+                patientId={patient.id}
+                patientName={fullName(patient)}
+                style={gridItem}
               />
             ) : null}
 

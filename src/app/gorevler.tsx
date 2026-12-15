@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Button, Card, CenteredMessage, Screen } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useTabRootBack } from '@/hooks/use-home-back';
+import { LabJobsBoard } from '@/features/lab/lab-board';
 import { useClinicSession } from '@/features/session/session-context';
 import { CallsTab } from '@/features/tasks/calls-tab';
 import { ManagerTab } from '@/features/tasks/manager-tab';
@@ -15,13 +16,14 @@ import { GroupedTasks, TodayTab, useTaskToggle } from '@/features/tasks/today-ta
 import { useTasks } from '@/features/tasks/tasks';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-type TabKey = 'gunum' | 'aranacaklar' | 'verdiklerim' | 'tumu' | 'takip';
+type TabKey = 'gunum' | 'aranacaklar' | 'verdiklerim' | 'tumu' | 'laboratuvar' | 'takip';
 
 const TAB_INFO: Record<TabKey, { label: string; icon: IconName }> = {
   gunum: { label: 'Günüm', icon: 'sunny-outline' },
   aranacaklar: { label: 'Aranacaklar', icon: 'call-outline' },
   verdiklerim: { label: 'Verdiklerim', icon: 'paper-plane-outline' },
   tumu: { label: 'Tüm görevler', icon: 'list-outline' },
+  laboratuvar: { label: 'Laboratuvar', icon: 'flask-outline' },
   takip: { label: 'Takip', icon: 'analytics-outline' },
 };
 
@@ -39,6 +41,7 @@ export default function TasksScreen() {
     tabs.push('aranacaklar');
   if (isDoctor || isManager) tabs.push('verdiklerim');
   tabs.push('tumu');
+  if (can('lab.takip')) tabs.push('laboratuvar');
   if (can('denetim.oku')) tabs.push('takip');
 
   const fallback: TabKey = isFront && !isManager ? 'aranacaklar' : 'gunum';
@@ -106,6 +109,7 @@ export default function TasksScreen() {
         {tab === 'aranacaklar' ? <CallsTab /> : null}
         {tab === 'verdiklerim' ? <GivenTab /> : null}
         {tab === 'tumu' ? <AllTab /> : null}
+        {tab === 'laboratuvar' ? <LabJobsBoard /> : null}
         {tab === 'takip' ? <ManagerTab /> : null}
       </View>
 

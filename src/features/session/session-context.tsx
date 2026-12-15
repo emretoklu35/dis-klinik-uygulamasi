@@ -84,7 +84,8 @@ export type Permission =
   | 'prim.yonet'
   | 'hasta.akis'
   | 'iletisim.yonet'
-  | 'kasa.kapat';
+  | 'kasa.kapat'
+  | 'lab.takip';
 
 export type ClinicInfo = {
   id: string;

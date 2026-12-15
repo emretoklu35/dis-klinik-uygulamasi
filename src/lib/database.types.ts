@@ -819,6 +819,26 @@ isOneToOne: false
       referencedColumns: ["clinic_id","id"]
     }
                   ]
+                },"notifications": {
+                  Row: {
+                    "appointment_id": string | null,"body": string,"clinic_id": string,"created_at": string,"id": string,"kind": string,"leave_id": string | null,"member_id": string,"patient_id": string | null,"read_at": string | null,"task_id": string | null,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "appointment_id"?: string | null,"body": string,"clinic_id": string,"created_at"?: string,"id"?: string,"kind": string,"leave_id"?: string | null,"member_id": string,"patient_id"?: string | null,"read_at"?: string | null,"task_id"?: string | null,"title": string
+                  }
+                  Update: {
+                    "appointment_id"?: string | null,"body"?: string,"clinic_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"leave_id"?: string | null,"member_id"?: string,"patient_id"?: string | null,"read_at"?: string | null,"task_id"?: string | null,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_clinic_id_member_id_fkey"
+      columns: ["clinic_id","member_id"]
+isOneToOne: false
+      referencedRelation: "clinic_members"
+      referencedColumns: ["clinic_id","id"]
+    }
+                  ]
                 },"patient_charges": {
                   Row: {
                     "adjust_note": string | null,"amount": number,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"change_note": string | null,"clinic_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"list_amount": number | null,"patient_id": string,"price_item_id": string | null,"tooth": string | null,"treatment_id": string | null
@@ -1831,6 +1851,9 @@ isOneToOne: false
 { Args: { "p_day": string,"p_lot": string,"p_note": string,"p_result": string,"p_routine": string }; Returns: string
                            },
 "mark_leaves_seen":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
+                           },
+"mark_notifications_read":
 { Args: { "p_ids": (string)[] }; Returns: undefined
                            },
 "mark_payment_invoiced":

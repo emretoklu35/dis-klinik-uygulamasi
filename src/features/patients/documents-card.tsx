@@ -4,7 +4,9 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
@@ -15,16 +17,19 @@ import {
   StyleSheet,
   Text,
   View,
+  type StyleProp,
   type ViewStyle,
 } from 'react-native';
 
 import { BottomSheet } from '@/components/bottom-sheet';
+import { PrintFormSheet } from '@/features/patients/print-form-sheet';
 import { Button, Card, Divider, TextField } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import {
   documentKinds,
   documentsRepository,
   KIND_ORDER,
+  MAX_FILE_BYTES,
   usePatientDocuments,
   type DocumentKind,
   type NewPage,
@@ -57,12 +62,15 @@ const longDate = (key: string) =>
 export function DocumentsCard({
   patientId,
   patientName,
+  patientInfo,
   onChanged,
   style,
   autoUpload,
 }: {
   patientId: string;
   patientName: string;
+  /** Boş formların üstüne basılır */
+  patientInfo?: { birthDate?: string; phone?: string };
   /** KVKK yüklenince hasta bilgisi (onam durumu) yenilensin */
   onChanged?: () => void;
   style?: ViewStyle;
@@ -74,6 +82,7 @@ export function DocumentsCard({
   const [adding, setAdding] = useState(() => !!autoUpload);
   const [preset, setPreset] = useState<DocumentKind | undefined>(autoUpload);
   const [viewing, setViewing] = useState<PatientDocument | null>(null);
+  const [printing, setPrinting] = useState(false);
   const allowed = KIND_ORDER.filter((k) =>
     k === 'kvkk' ? can('belge.kvkk') : k === 'anamnez' ? can('belge.anamnez') : can('belge.yaz'),
   );
@@ -87,14 +96,24 @@ export function DocumentsCard({
       style={style}
       action={
         canUpload ? (
-          <Pressable
-            onPress={() => setAdding(true)}
-            accessibilityRole="button"
-            hitSlop={6}
-            style={styles.headerBtn}>
-            <Ionicons name="cloud-upload-outline" size={16} color={Colors.primary} />
-            <Text style={styles.headerBtnText}>Belge yükle</Text>
-          </Pressable>
+          <View style={styles.headerBtns}>
+            <Pressable
+              onPress={() => setPrinting(true)}
+              accessibilityRole="button"
+              hitSlop={6}
+              style={styles.headerBtn}>
+              <Ionicons name="print-outline" size={16} color={Colors.primary} />
+              <Text style={styles.headerBtnText}>Form yazdır</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setAdding(true)}
+              accessibilityRole="button"
+              hitSlop={6}
+              style={styles.headerBtn}>
+              <Ionicons name="cloud-upload-outline" size={16} color={Colors.primary} />
+              <Text style={styles.headerBtnText}>Belge yükle</Text>
+            </Pressable>
+          </View>
         ) : undefined
       }>
       {!loading && !hasKvkk && can('kvkk.takip') ? (
@@ -131,6 +150,8 @@ export function DocumentsCard({
                 <View style={[styles.thumb, styles.thumbLocked]}>
                   <Ionicons name="lock-closed" size={18} color={Colors.textMuted} />
                 </View>
+              ) : d.files[0]?.pdf ? (
+                <PdfTile style={styles.thumb} small />
               ) : (
                 <Image source={{ uri: d.urls[0] }} style={styles.thumb} resizeMode="cover" />
               )}
@@ -143,7 +164,7 @@ export function DocumentsCard({
                   </Text>
                 </View>
                 <Text style={styles.meta}>
-                  İmza {longDate(d.signedOn)} · {d.pages} sayfa
+                  İmza {longDate(d.signedOn)} · {pageCount(d)}
                   {d.uploadedByName ? ` · ${d.uploadedByName}` : ''}
                 </Text>
                 {d.voidedAt ? (
@@ -182,6 +203,14 @@ export function DocumentsCard({
             reload();
             onChanged?.();
           }}
+        />
+      ) : null}
+      {printing ? (
+        <PrintFormSheet
+          patientId={patientId}
+          patientName={patientName}
+          patientInfo={patientInfo}
+          onClose={() => setPrinting(false)}
         />
       ) : null}
       {viewing ? (
@@ -269,6 +298,27 @@ function UploadSheet({
     );
     if (ok.length < res.assets.length) setError('Yalnızca JPEG veya PNG fotoğraf yüklenebilir.');
     setPages((p) => [...p, ...ok.map((a) => ({ uri: a.uri, width: a.width }))].slice(0, 10));
+  };
+
+  const pickPdf = async () => {
+    setError(null);
+    const res = await DocumentPicker.getDocumentAsync({
+      type: 'application/pdf',
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled) return;
+    const ok = res.assets.filter(
+      (a) =>
+        (a.mimeType === 'application/pdf' || a.name.toLowerCase().endsWith('.pdf')) &&
+        (a.size == null || a.size <= MAX_FILE_BYTES),
+    );
+    if (ok.length < res.assets.length) {
+      setError('Yalnızca 10 MB’a kadar PDF dosyaları eklenebilir.');
+    }
+    setPages((p) =>
+      [...p, ...ok.map((a) => ({ uri: a.uri, pdf: true, name: a.name }))].slice(0, 10),
+    );
   };
 
   const save = async () => {
@@ -382,12 +432,19 @@ function UploadSheet({
         ) : null}
 
         <View style={{ gap: Spacing.sm }}>
-          <Text style={styles.label}>Sayfalar {pages.length ? `· ${pages.length}` : ''}</Text>
+          <Text style={styles.label}>
+            {pages.some((p) => p.pdf) ? 'Dosyalar' : 'Sayfalar'}{' '}
+            {pages.length ? `· ${pages.length}` : ''}
+          </Text>
           {pages.length ? (
             <View style={styles.pages}>
               {pages.map((p, i) => (
                 <View key={`${p.uri}-${i}`} style={styles.page}>
-                  <Image source={{ uri: p.uri }} style={styles.pageImg} resizeMode="cover" />
+                  {p.pdf ? (
+                    <PdfTile style={styles.pageImg} name={p.name} />
+                  ) : (
+                    <Image source={{ uri: p.uri }} style={styles.pageImg} resizeMode="cover" />
+                  )}
                   <Text style={styles.pageNo}>{i + 1}</Text>
                   <Pressable
                     onPress={() => setPages((list) => list.filter((_, j) => j !== i))}
@@ -414,9 +471,11 @@ function UploadSheet({
               variant="secondary"
               onPress={() => pick('galeri')}
             />
+            <Button label="PDF seç" icon="document-outline" variant="secondary" onPress={pickPdf} />
           </View>
           <Text style={styles.meta}>
-            Formun tamamı, el yazısı, imza ve tarih okunur olmalı. Her sayfayı ayrı çekin.
+            Formun tamamı, el yazısı, imza ve tarih okunur olmalı. Her sayfayı ayrı çekin; taranmış
+            belgeyi PDF olarak da ekleyebilirsiniz (dosya başına en fazla 10 MB).
           </Text>
         </View>
 
@@ -447,7 +506,10 @@ function UploadSheet({
         <View style={styles.actions}>
           <Button label="Vazgeç" variant="secondary" onPress={onClose} />
           <Button
-            label={progress ?? `Belgeyi kaydet${pages.length ? ` (${pages.length} sayfa)` : ''}`}
+            label={
+              progress ??
+              `Belgeyi kaydet${pages.length ? ` (${pages.length} ${pages.some((p) => p.pdf) ? 'dosya' : 'sayfa'})` : ''}`
+            }
             icon="checkmark"
             onPress={save}
             disabled={!!progress || !pages.length}
@@ -455,6 +517,34 @@ function UploadSheet({
         </View>
       </View>
     </BottomSheet>
+  );
+}
+
+/** "2 sayfa" ya da PDF varsa "2 dosya" */
+function pageCount(d: PatientDocument) {
+  if (d.files.some((f) => f.pdf)) return `${d.pages} dosya`;
+  return `${d.pages} sayfa`;
+}
+
+function PdfTile({
+  style,
+  name,
+  small,
+}: {
+  style: StyleProp<ViewStyle>;
+  name?: string;
+  small?: boolean;
+}) {
+  return (
+    <View style={[style, styles.pdfTile]}>
+      <Ionicons name="document-text-outline" size={small ? 20 : 26} color={Colors.danger} />
+      <Text style={styles.pdfLabel}>PDF</Text>
+      {name && !small ? (
+        <Text style={styles.pdfName} numberOfLines={2}>
+          {name}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -499,7 +589,7 @@ function Viewer({
                 {doc.title ? ` · ${doc.title}` : ''}
               </Text>
               <Text style={styles.meta}>
-                {patientName} · İmza {longDate(doc.signedOn)} · {doc.pages} sayfa
+                {patientName} · İmza {longDate(doc.signedOn)} · {pageCount(doc)}
                 {doc.uploadedByName ? ` · Yükleyen: ${doc.uploadedByName}` : ''}
               </Text>
             </View>
@@ -531,15 +621,32 @@ function Viewer({
                 </Text>
               </View>
             ) : (
-              doc.urls.map((u, i) => (
-                <View key={u} style={{ gap: 4 }}>
-                  <Text style={styles.meta}>Sayfa {i + 1}</Text>
-                  <Image
-                    source={{ uri: u }}
-                    style={styles.full}
-                    resizeMode="contain"
-                    accessibilityLabel={`Sayfa ${i + 1}`}
-                  />
+              doc.files.map((f, i) => (
+                <View key={f.url} style={{ gap: 4 }}>
+                  <Text style={styles.meta}>
+                    {f.pdf ? 'PDF' : 'Sayfa'} {i + 1}
+                  </Text>
+                  {f.pdf ? (
+                    <View style={styles.pdfBox}>
+                      <PdfTile style={styles.pdfIcon} />
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text style={styles.empty}>Taranmış belge (PDF)</Text>
+                        <Button
+                          label="PDF'i aç"
+                          icon="open-outline"
+                          variant="secondary"
+                          onPress={() => WebBrowser.openBrowserAsync(f.url)}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: f.url }}
+                      style={styles.full}
+                      resizeMode="contain"
+                      accessibilityLabel={`Sayfa ${i + 1}`}
+                    />
+                  )}
                 </View>
               ))
             )}
@@ -587,6 +694,7 @@ function Viewer({
 }
 
 const styles = StyleSheet.create({
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   headerBtnText: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.primary },
   warn: {
@@ -627,6 +735,19 @@ const styles = StyleSheet.create({
   pages: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   page: { width: 76, height: 98, borderRadius: 8, overflow: 'hidden', backgroundColor: '#EEF1F0' },
   pageImg: { width: '100%', height: '100%' },
+  pdfTile: { alignItems: 'center', justifyContent: 'center', gap: 2, padding: 4 },
+  pdfLabel: { fontSize: 10, fontFamily: Fonts.bodyBold, color: Colors.danger },
+  pdfName: { fontSize: 9, color: Colors.textSecondary, textAlign: 'center' },
+  pdfBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  pdfIcon: { width: 56, height: 72, borderRadius: 6, backgroundColor: '#EEF1F0' },
   pageNo: {
     position: 'absolute',
     left: 4,

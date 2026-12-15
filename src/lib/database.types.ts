@@ -353,14 +353,14 @@ isOneToOne: false
                   ]
                 },"clinics": {
                   Row: {
-                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"proforma_options": NonNullable<Json>,"slot_minutes": number,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
+                    "address": string | null,"anamnez_ask_each": boolean,"anamnez_block": boolean,"anamnez_major_check": boolean,"anamnez_major_kinds": (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months": number,"close_time": string,"consent_check": boolean,"consent_kinds": (Database["public"]['Enums']["treatment_kind"])[],"created_at": string,"discount_limit_pct": number,"email": string | null,"id": string,"name": string,"open_time": string,"phone": string | null,"procedure_durations": NonNullable<Json>,"proforma_options": NonNullable<Json>,"slot_minutes": number,"suspended_at": string | null,"suspended_note": string | null,"timezone": string,"visit_durations": NonNullable<Json>,"working_days": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name": string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"suspended_at"?: string | null,"suspended_note"?: string | null,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Update: {
-                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
+                    "address"?: string | null,"anamnez_ask_each"?: boolean,"anamnez_block"?: boolean,"anamnez_major_check"?: boolean,"anamnez_major_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"anamnez_valid_months"?: number,"close_time"?: string,"consent_check"?: boolean,"consent_kinds"?: (Database["public"]['Enums']["treatment_kind"])[],"created_at"?: string,"discount_limit_pct"?: number,"email"?: string | null,"id"?: string,"name"?: string,"open_time"?: string,"phone"?: string | null,"procedure_durations"?: NonNullable<Json>,"proforma_options"?: NonNullable<Json>,"slot_minutes"?: number,"suspended_at"?: string | null,"suspended_note"?: string | null,"timezone"?: string,"visit_durations"?: NonNullable<Json>,"working_days"?: (number)[]
                   }
                   Relationships: [
                     
@@ -1793,7 +1793,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "add_attendance":
+            "account_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"add_attendance":
 { Args: { "p_in": string,"p_member": string,"p_out": string,"p_reason": string }; Returns: string
                            },
 "add_patient_document":
@@ -1925,6 +1928,9 @@ isOneToOne: false
 "handle_appointment_request":
 { Args: { "p_appointment": string,"p_approve": boolean,"p_request": string }; Returns: undefined
                            },
+"is_platform_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "kiosk_current_code":
 { Args: Record<PropertyKey, never>; Returns: {
               "clinic_name": string,"code": string,"expires_at": string,"qr": string
@@ -1973,6 +1979,20 @@ isOneToOne: false
 { Args: { "p_plan": string }; Returns: {
               "commission": number,"commission_rate": number,"lab": number,"material": number,"material_unpriced": boolean,"procedure": string,"profit": number,"revenue": number,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string
             }[]
+                           },
+"platform_clinics":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "appointments_30d": number,"created_at": string,"id": string,"last_activity": string,"members": number,"name": string,"owner_email": string,"owner_name": string,"patients": number,"suspended_at": string,"suspended_note": string
+            }[]
+                           },
+"platform_create_clinic":
+{ Args: { "p_chairs": number,"p_name": string,"p_owner_is_doctor": boolean,"p_owner_name": string,"p_owner_user": string }; Returns: string
+                           },
+"platform_set_clinic_suspended":
+{ Args: { "p_clinic": string,"p_note": string,"p_suspend": boolean }; Returns: undefined
+                           },
+"platform_user_id_by_email":
+{ Args: { "p_email": string }; Returns: string
                            },
 "procedure_translations":
 { Args: { "p_clinic": string }; Returns: {

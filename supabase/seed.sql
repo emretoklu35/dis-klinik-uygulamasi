@@ -11,6 +11,8 @@
 --   asistan@demo.test       → asistan (medya yükler; görüntüleri/sağlık ayrıntısını görmez)
 --   ekran@demo.test         → Mesai Ekranı (resepsiyon tableti; yalnızca QR kod gösterir)
 --   muhasebe@demo.test      → muhasebe (laboratuvar faturaları, giderler, kârlılık, raporlar)
+--   platform@demo.test      → Yönetici Paneli (uygulamayı satan taraf; klinik açar/durdurur)
+--   klinik2@demo.test       → ikinci demo kliniğin sahibi; klinik3@demo.test → durdurulmuş klinik
 -- =============================================================================
 
 do $$
@@ -23,7 +25,10 @@ declare
     {"id":"a0000000-0000-4000-8000-000000000004","email":"resepsiyon@demo.test"},
     {"id":"a0000000-0000-4000-8000-000000000005","email":"asistan@demo.test"},
     {"id":"a0000000-0000-4000-8000-000000000006","email":"ekran@demo.test"},
-    {"id":"a0000000-0000-4000-8000-000000000007","email":"muhasebe@demo.test"}
+    {"id":"a0000000-0000-4000-8000-000000000007","email":"muhasebe@demo.test"},
+    {"id":"a0000000-0000-4000-8000-000000000008","email":"platform@demo.test"},
+    {"id":"a0000000-0000-4000-8000-000000000009","email":"klinik2@demo.test"},
+    {"id":"a0000000-0000-4000-8000-000000000010","email":"klinik3@demo.test"}
   ]';
   u jsonb;
 begin
@@ -555,3 +560,30 @@ select 'c0000000-0000-4000-8000-000000000001', e.job, e.status, e.due, e.note,
     ('f1000000-0000-4000-8000-000000000005'::uuid, 'takildi', null, null, -19)
   ) e(job, status, due, note, day)
  where not exists (select 1 from public.lab_job_events x where x.job_id = e.job);
+
+-- Yönetici paneli (sahte): platform yöneticisi ve iki örnek klinik daha (biri durdurulmuş)
+insert into private.platform_admins (user_id) values ('a0000000-0000-4000-8000-000000000008')
+on conflict do nothing;
+
+insert into public.clinics (id, name, created_at, suspended_at, suspended_note) values
+  ('c0000000-0000-4000-8000-000000000002', 'Demo Diş Kliniği 2', now() - interval '20 days', null, null),
+  ('c0000000-0000-4000-8000-000000000003', 'Demo Diş Kliniği 3', now() - interval '60 days',
+   now() - interval '3 days', 'Demo: ödeme gecikti')
+on conflict do nothing;
+
+insert into public.chairs (clinic_id, name) values
+  ('c0000000-0000-4000-8000-000000000002', 'Koltuk 1'),
+  ('c0000000-0000-4000-8000-000000000002', 'Koltuk 2'),
+  ('c0000000-0000-4000-8000-000000000003', 'Koltuk 1');
+
+insert into public.clinic_members (id, clinic_id, user_id, display_name) values
+  ('b0000000-0000-4000-8000-000000000020', 'c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000009', 'Dr. Demo C'),
+  ('b0000000-0000-4000-8000-000000000030', 'c0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010', 'Dr. Demo D')
+on conflict do nothing;
+
+insert into public.member_roles (member_id, clinic_id, role, granted_by) values
+  ('b0000000-0000-4000-8000-000000000020', 'c0000000-0000-4000-8000-000000000002', 'sahip', null),
+  ('b0000000-0000-4000-8000-000000000020', 'c0000000-0000-4000-8000-000000000002', 'hekim', null),
+  ('b0000000-0000-4000-8000-000000000030', 'c0000000-0000-4000-8000-000000000003', 'sahip', null),
+  ('b0000000-0000-4000-8000-000000000030', 'c0000000-0000-4000-8000-000000000003', 'hekim', null)
+on conflict do nothing;

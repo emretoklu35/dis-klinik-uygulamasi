@@ -6,11 +6,12 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
-import { type ComponentProps } from 'react';
+import { useCallback, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { appointmentBeforeReturn, isLate, useLabJobs } from '@/features/lab/lab-jobs';
+import { useNotificationLive } from '@/features/notifications/live';
 import { useConsentInbox } from '@/features/consent/consent';
 import { useClinicSession } from '@/features/session/session-context';
 import { useTasks } from '@/features/tasks/tasks';
@@ -57,14 +58,19 @@ const ONAY_KEYS = new Set(['anamnez', 'izin-onay', 'talep']);
 
 /** Giriş yapan kişinin yetkisine göre bekleyen işler */
 export function useInboxItems() {
-  const { data, loading } = useWorkInbox();
+  const { data, loading, reload: r1 } = useWorkInbox();
   const { member, can } = useClinicSession();
-  const { data: tasks } = useTasks();
-  const { data: people } = useInboxPatients();
-  const { data: pendingAnamnesis } = usePendingAnamnesis();
-  const { data: leaveInbox } = useLeaveInbox();
-  const { data: consent } = useConsentInbox();
-  const { data: labJobs } = useLabJobs();
+  const { data: tasks, reload: r2 } = useTasks();
+  const { data: people, reload: r3 } = useInboxPatients();
+  const { data: pendingAnamnesis, reload: r4 } = usePendingAnamnesis();
+  const { data: leaveInbox, reload: r5 } = useLeaveInbox();
+  const { data: consent, reload: r6 } = useConsentInbox();
+  const { data: labJobs, reload: r7 } = useLabJobs();
+  // Yeni bildirim (görev, hasta geldi, izin, onam…) gelince bekleyen işler de tazelenir
+  const reloadAll = useCallback(() => {
+    [r1, r2, r3, r4, r5, r6, r7].forEach((r) => r());
+  }, [r1, r2, r3, r4, r5, r6, r7]);
+  useNotificationLive(reloadAll);
   const items: InboxItem[] = [];
   const add = (
     n: number | null,

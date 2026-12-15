@@ -12,6 +12,8 @@ import { toAppError } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
 
+import { useNotificationLive } from './live';
+
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type NotificationKind =
@@ -97,10 +99,12 @@ export function useNotifications() {
       read: !!r.read_at,
     }));
   }, [member.id]);
-  return useFocusLoad<AppNotification[]>(load, [], 'Bildirimler yüklenemedi.');
+  const state = useFocusLoad<AppNotification[]>(load, [], 'Bildirimler yüklenemedi.');
+  useNotificationLive(state.reload);
+  return state;
 }
 
-/** Zil rozeti: okunmamış bildirim sayısı (ekran açıkken 30 sn'de bir tazelenir) */
+/** Zil rozeti: okunmamış bildirim sayısı (anlık; bağlantı koparsa 2 dk'da bir tazelenir) */
 export function useUnreadCount() {
   const { member } = useClinicSession();
   const load = useCallback(async () => {
@@ -114,8 +118,9 @@ export function useUnreadCount() {
   }, [member.id]);
   const state = useFocusLoad<number>(load, 0, 'Bildirimler yüklenemedi.');
   const { reload } = state;
+  useNotificationLive(reload);
   useEffect(() => {
-    const t = setInterval(reload, 30000);
+    const t = setInterval(reload, 120000);
     return () => clearInterval(t);
   }, [reload]);
   return state;

@@ -33,6 +33,7 @@ import {
   type Permission,
 } from '@/features/session/session-context';
 import { useStockItems } from '@/features/stock/stock';
+import { useUnreadCount } from '@/features/notifications/notifications';
 import { useTasks } from '@/features/tasks/tasks';
 import { BirthdayStrip } from '@/features/team/birthday-strip';
 import { FROM_HOME } from '@/hooks/use-home-back';
@@ -375,7 +376,7 @@ export default function HomeScreen() {
   const weekStart = startOfWeek(today);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)); // Pzt–Paz
   const [selected, setSelected] = useState(today);
-  const [notice, setNotice] = useState(false);
+  const { data: unread } = useUnreadCount();
 
   const { data: weekAppointments, reload: reloadAppointments } = useAppointmentsRange(
     weekDays[0],
@@ -450,16 +451,18 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <Pressable
-                onPress={() => setNotice((v) => !v)}
+                onPress={() => router.push('/bildirimler')}
                 accessibilityRole="button"
-                accessibilityLabel="Bildirimler"
+                accessibilityLabel={unread ? `Bildirimler, ${unread} yeni` : 'Bildirimler'}
                 style={({ pressed }) => [styles.bell, pressed && { opacity: 0.7 }]}>
                 <Ionicons name="notifications-outline" size={22} color="#E7EEEC" />
+                {unread ? (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{unread > 99 ? '99+' : unread}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             </View>
-            {notice ? (
-              <Text style={styles.notice}>Bildirimler yakında burada görünecek.</Text>
-            ) : null}
 
             <View style={styles.week}>
               {weekDays.map((d) => {
@@ -610,13 +613,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notice: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
-    fontSize: 13,
-    color: Colors.inkMuted,
-    backgroundColor: Colors.ink,
+  bellBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    backgroundColor: Colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  bellBadgeText: { fontSize: 11, fontFamily: Fonts.bodySemi, color: '#FFFFFF' },
 
   week: {
     flexDirection: 'row',

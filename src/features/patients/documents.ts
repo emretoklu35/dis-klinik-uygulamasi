@@ -52,10 +52,17 @@ export type PatientDocument = {
   voidReason?: string;
   /** Görme yetkisi varsa sayfaların geçici adresleri */
   urls: string[];
+  /** Sayfalar ve PDF dosyaları (geçici adresleriyle) */
+  files: { url: string; pdf: boolean }[];
   locked: boolean;
 };
 
-export type NewPage = { uri: string; width?: number };
+/** Yüklenecek sayfa: fotoğraf ya da PDF dosyası */
+export type NewPage = { uri: string; width?: number; pdf?: boolean; name?: string };
+
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+export const isPdfPath = (path: string) => path.toLowerCase().endsWith('.pdf');
 
 /** RFC 4122 v4 benzeri kimlik (yalnızca dosya yolu ve kayıt kimliği için) */
 function uuid() {
@@ -64,6 +71,19 @@ function uuid() {
   h[16] = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
   const s = h.join('');
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+}
+
+/** PDF dosyasını okur; boyutu ve gerçekten PDF olduğunu (%PDF imzası) denetler */
+async function readPdf(uri: string) {
+  const body = await (await fetch(uri)).arrayBuffer();
+  if (body.byteLength > MAX_FILE_BYTES) {
+    throw toAppError(null, 'PDF çok büyük (en fazla 10 MB).');
+  }
+  const head = new Uint8Array(body.slice(0, 4));
+  if (String.fromCharCode(...head) !== '%PDF') {
+    throw toAppError(null, 'Dosya PDF değil ya da bozuk.');
+  }
+  return body;
 }
 
 export const documentsRepository = {
@@ -94,7 +114,11 @@ export const documentsRepository = {
       );
     }
     return rows.map((r) => {
-      const urls = r.paths.map((p) => byPath.get(p)).filter((u): u is string => !!u);
+      const files = r.paths.flatMap((p) => {
+        const url = byPath.get(p);
+        return url ? [{ url, pdf: isPdfPath(p) }] : [];
+      });
+      const urls = files.map((f) => f.url);
       return {
         id: r.id,
         kind: r.kind as DocumentKind,
@@ -107,7 +131,8 @@ export const documentsRepository = {
         voidedAt: r.voided_at ?? undefined,
         voidReason: r.void_reason ?? undefined,
         urls,
-        locked: urls.length === 0,
+        files,
+        locked: files.length === 0,
       };
     });
   },
@@ -131,11 +156,12 @@ export const documentsRepository = {
     const paths: string[] = [];
     for (let i = 0; i < input.pages.length; i++) {
       const p = input.pages[i];
-      const body = await prepareImage(p.uri, p.width);
-      const path = `${clinicId}/${patientId}/${input.kind}/${id}/${i + 1}.jpg`;
-      const { error } = await supabase.storage
-        .from(BUCKET)
-        .upload(path, body, { contentType: 'image/jpeg', upsert: false });
+      const body = p.pdf ? await readPdf(p.uri) : await prepareImage(p.uri, p.width);
+      const path = `${clinicId}/${patientId}/${input.kind}/${id}/${i + 1}.${p.pdf ? 'pdf' : 'jpg'}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, body, {
+        contentType: p.pdf ? 'application/pdf' : 'image/jpeg',
+        upsert: false,
+      });
       if (error) {
         const msg = error.message.toLowerCase();
         if (msg.includes('row-level security') || msg.includes('unauthorized')) {

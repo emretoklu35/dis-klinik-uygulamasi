@@ -559,6 +559,7 @@ export default function PatientDetailScreen() {
                 key={`belge-${patient.id}`}
                 patientId={patient.id}
                 patientName={fullName(patient)}
+                patientInfo={{ birthDate: patient.birthDate, phone: patient.phone }}
                 onChanged={reload}
                 style={gridItem}
                 autoUpload={belge === 'anamnez' || belge === 'tedavi_onam' ? belge : undefined}

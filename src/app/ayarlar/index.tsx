@@ -242,9 +242,9 @@ export default function SettingsScreen() {
             />
             <SettingRow
               icon="notifications-outline"
-              title="İletişim Ayarları"
-              subtitle="Bildirim Tercihleri ve Ayarları"
-              onPress={soon}
+              title="Bildirim Tercihleri"
+              subtitle="Hangi bildirimlerin size düşeceğini seçin"
+              onPress={() => router.push('/ayarlar/bildirimler')}
             />
             <SettingRow
               icon="finger-print-outline"

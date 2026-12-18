@@ -7,9 +7,9 @@
  * gösterilir (yapılmış tedavi geçmişi).
  */
 
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
-import { Fragment, useState } from 'react';
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
+import { Fragment, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -18,7 +18,7 @@ import {
   Text,
   useWindowDimensions,
   View,
-} from 'react-native';
+} from "react-native";
 
 import {
   Badge,
@@ -28,47 +28,66 @@ import {
   Segmented,
   TextField,
   type BadgeTone,
-} from '@/components/ui';
-import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
-import type { ProfitRow } from '@/features/costs/costs';
+} from "@/components/ui";
+import { Colors, Fonts, Radius, Spacing } from "@/constants/theme";
+import type { ProfitRow } from "@/features/costs/costs";
 import {
   ItemExpenses,
   marginAfterDiscount,
   pctText,
   ProfitPanel,
   usePlanCosts,
-} from '@/features/costs/plan-costs';
-import { Odontogram } from '@/features/notes/odontogram';
-import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
-import { quoteTotal, usePatientPricer, type PriceQuote, type Tariff } from '@/features/pricing/pricing';
-import { parseTeeth, type ToothState } from '@/features/notes/teeth';
-import type { Radiograph } from '@/features/radiographs/radiographs';
-import { useClinicSession } from '@/features/session/session-context';
-import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
-import { formatTL, parseTL } from '@/lib/money';
+} from "@/features/costs/plan-costs";
+import { Odontogram } from "@/features/notes/odontogram";
+import {
+  matchPrice,
+  usePriceList,
+  type PriceItem,
+} from "@/features/payments/payments";
+import {
+  quoteTotal,
+  usePatientPricer,
+  type PriceQuote,
+  type Tariff,
+} from "@/features/pricing/pricing";
+import { parseTeeth, type ToothState } from "@/features/notes/teeth";
+import type { Radiograph } from "@/features/radiographs/radiographs";
+import { useClinicSession } from "@/features/session/session-context";
+import { useIsWideLayout } from "@/hooks/use-is-wide-layout";
+import { formatTL, parseTL } from "@/lib/money";
 
-import { patientRepository } from './repository';
-import { TreatmentForm, type TreatmentEditor } from './treatments-card';
-import type { Treatment, TreatmentPlan, TreatmentStatus } from './types';
-import { formatDate, treatmentKindLabels, treatmentStatusLabels } from './utils';
+import { patientRepository } from "./repository";
+import { TreatmentForm, type TreatmentEditor } from "./treatments-card";
+import type { Treatment, TreatmentPlan, TreatmentStatus } from "./types";
+import {
+  formatDate,
+  treatmentKindLabels,
+  treatmentStatusLabels,
+} from "./utils";
 
 const statusTone: Record<TreatmentStatus, BadgeTone> = {
-  planlandi: 'primary',
-  devam: 'warning',
-  tamamlandi: 'success',
+  planlandi: "primary",
+  devam: "warning",
+  tamamlandi: "success",
 };
 
-const sum = (list: Treatment[]) => list.reduce((s, t) => s + (t.amount ?? 0), 0);
+const sum = (list: Treatment[]) =>
+  list.reduce((s, t) => s + (t.amount ?? 0), 0);
 const listSum = (list: Treatment[]) =>
   list.reduce((s, t) => s + (t.listAmount ?? t.amount ?? 0), 0);
 
 /** Ücret; indirim varsa liste fiyatı üstü çizili */
 function Price({ t }: { t: Treatment }) {
-  const discounted = t.listAmount != null && t.amount != null && t.listAmount > t.amount;
+  const discounted =
+    t.listAmount != null && t.amount != null && t.listAmount > t.amount;
   return (
-    <View style={{ alignItems: 'flex-end' }}>
-      {discounted ? <Text style={styles.oldPrice}>{formatTL(t.listAmount!)}</Text> : null}
-      <Text style={[styles.amount, discounted && styles.newPrice]}>{formatTL(t.amount!)}</Text>
+    <View style={{ alignItems: "flex-end" }}>
+      {discounted ? (
+        <Text style={styles.oldPrice}>{formatTL(t.listAmount!)}</Text>
+      ) : null}
+      <Text style={[styles.amount, discounted && styles.newPrice]}>
+        {formatTL(t.amount!)}
+      </Text>
     </View>
   );
 }
@@ -91,24 +110,30 @@ function DiscountForm({
   onCancel: () => void;
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<'yuzde' | 'tutar'>('yuzde');
-  const [valueText, setValueText] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(items.map((t) => t.id)));
+  const [mode, setMode] = useState<"yuzde" | "tutar">("yuzde");
+  const [valueText, setValueText] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(items.map((t) => t.id)),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const chosen = items.filter((t) => selected.has(t.id));
   const before = listSum(chosen);
   const value =
-    mode === 'yuzde'
-      ? Number(valueText.replace(',', '.').replace('%', '').trim())
+    mode === "yuzde"
+      ? Number(valueText.replace(",", ".").replace("%", "").trim())
       : (parseTL(valueText) ?? NaN);
   const valid =
-    valueText.trim() !== '' &&
+    valueText.trim() !== "" &&
     Number.isFinite(value) &&
     value >= 0 &&
-    (mode === 'yuzde' ? value <= 100 : value <= before);
-  const cut = !valid ? 0 : mode === 'yuzde' ? Math.round((before * value) / 100) : value;
+    (mode === "yuzde" ? value <= 100 : value <= before);
+  const cut = !valid
+    ? 0
+    : mode === "yuzde"
+      ? Math.round((before * value) / 100)
+      : value;
   const pct = before ? (cut / before) * 100 : 0;
   const overLimit = limitPct != null && pct > limitPct + 0.001;
   const margin =
@@ -134,7 +159,7 @@ function DiscountForm({
       );
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'İndirim uygulanamadı.');
+      setError(e instanceof Error ? e.message : "İndirim uygulanamadı.");
       setBusy(false);
     }
   };
@@ -146,24 +171,24 @@ function DiscountForm({
         label="İndirim türü"
         value={mode}
         options={[
-          { value: 'yuzde', label: 'Yüzde (%)' },
-          { value: 'tutar', label: 'Tutar (₺)' },
+          { value: "yuzde", label: "Yüzde (%)" },
+          { value: "tutar", label: "Tutar (₺)" },
         ]}
         onChange={(m) => {
           setMode(m);
-          setValueText('');
+          setValueText("");
         }}
       />
       <TextField
-        label={mode === 'yuzde' ? 'İndirim oranı (%)' : 'İndirim tutarı (₺)'}
+        label={mode === "yuzde" ? "İndirim oranı (%)" : "İndirim tutarı (₺)"}
         value={valueText}
         onChangeText={setValueText}
-        placeholder={mode === 'yuzde' ? 'Ör. 15' : 'Ör. 3.000'}
+        placeholder={mode === "yuzde" ? "Ör. 15" : "Ör. 3.000"}
         keyboardType="decimal-pad"
         hint={
           limitPct != null
             ? `İndirim sınırınız %${limitPct}. 0 girerseniz indirim kaldırılır.`
-            : 'Klinik sahibi olarak sınırınız yok. 0 girerseniz indirim kaldırılır.'
+            : "Klinik sahibi olarak sınırınız yok. 0 girerseniz indirim kaldırılır."
         }
       />
       <View style={{ gap: 4 }}>
@@ -183,43 +208,56 @@ function DiscountForm({
               }
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
-              style={styles.checkRow}>
+              style={styles.checkRow}
+            >
               <Ionicons
-                name={on ? 'checkbox' : 'square-outline'}
+                name={on ? "checkbox" : "square-outline"}
                 size={22}
                 color={on ? Colors.primary : Colors.textMuted}
               />
               <Text style={[styles.itemTitle, { flex: 1 }]}>
-                {t.tooth ? `${t.tooth} · ` : ''}
+                {t.tooth ? `${t.tooth} · ` : ""}
                 {t.procedure}
               </Text>
-              <Text style={styles.amount}>{formatTL(t.listAmount ?? t.amount ?? 0)}</Text>
+              <Text style={styles.amount}>
+                {formatTL(t.listAmount ?? t.amount ?? 0)}
+              </Text>
             </Pressable>
           );
         })}
       </View>
       {valid && chosen.length > 0 ? (
         <Text style={[styles.preview, overLimit && { color: Colors.danger }]}>
-          {formatTL(before)} → {formatTL(before - cut)} · indirim {formatTL(cut)} (%
-          {pct.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})
-          {overLimit ? ` · sınırınız %${limitPct}` : ''}
+          {formatTL(before)} → {formatTL(before - cut)} · indirim{" "}
+          {formatTL(cut)} (%
+          {pct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})
+          {overLimit ? ` · sınırınız %${limitPct}` : ""}
         </Text>
       ) : null}
       {margin ? (
         <Text
           style={[
             styles.preview,
-            { color: (margin.after ?? 0) < 20 ? Colors.danger : Colors.primaryDeep },
-          ]}>
+            {
+              color:
+                (margin.after ?? 0) < 20 ? Colors.danger : Colors.primaryDeep,
+            },
+          ]}
+        >
           Kâr marjı {pctText(margin.before)} → {pctText(margin.after)}
-          {(margin.after ?? 0) < 20 ? ' · marj düşük' : ''}
+          {(margin.after ?? 0) < 20 ? " · marj düşük" : ""}
         </Text>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
-        <Button label="Vazgeç" variant="secondary" onPress={onCancel} disabled={busy} />
         <Button
-          label={busy ? 'Uygulanıyor…' : 'Uygula'}
+          label="Vazgeç"
+          variant="secondary"
+          onPress={onCancel}
+          disabled={busy}
+        />
+        <Button
+          label={busy ? "Uygulanıyor…" : "Uygula"}
           icon="checkmark"
           onPress={apply}
           disabled={busy || !valid || chosen.length === 0 || overLimit}
@@ -258,10 +296,13 @@ export function TreatmentPlansTab({
   const router = useRouter();
   const { clinic, member, can } = useClinicSession();
   const openProforma = (planId: string) =>
-    router.push({ pathname: '/hastalar/proforma/[planId]', params: { planId, hasta: patientId } });
-  const canWrite = !readOnly && can('tedavi.yaz');
-  const canUnlock = can('plan.kilit.ac');
-  const showMoney = can('odeme.oku');
+    router.push({
+      pathname: "/hastalar/proforma/[planId]",
+      params: { planId, hasta: patientId },
+    });
+  const canWrite = !readOnly && can("tedavi.yaz");
+  const canUnlock = can("plan.kilit.ac");
+  const showMoney = can("odeme.oku");
   const isWide = useIsWideLayout();
   // Şema ile listeyi yan yana koymak için daha geniş alan gerekir
   const { width } = useWindowDimensions();
@@ -269,39 +310,47 @@ export function TreatmentPlansTab({
   // Plan tablosu sütunları için yeterli genişlik yoksa kart görünümü
   const table = isWide && width >= 1080;
 
-  const [side, setSide] = useState<'planned' | 'done'>('planned');
+  const [side, setSide] = useState<"planned" | "done">("planned");
   const [openPlanId, setOpenPlanId] = useState<string | undefined>();
   const [editor, setEditor] = useState<TreatmentEditor | null>(null);
   const [newPlanTitle, setNewPlanTitle] = useState<string | null>(null);
   // Onay bekleyen plan işlemi: silme, kilitleme ya da kilidi açma
-  const [confirm, setConfirm] = useState<{ id: string; action: 'sil' | 'kilitle' | 'ac' }>();
+  const [confirm, setConfirm] = useState<{
+    id: string;
+    action: "sil" | "kilitle" | "ac";
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const activePlan = plans.find((p) => p.isActive);
-  const planTitle = (id: string) => plans.find((p) => p.id === id)?.title ?? '—';
+  const planTitle = (id: string) =>
+    plans.find((p) => p.id === id)?.title ?? "—";
   const forTooth = (list: Treatment[]) =>
     tooth ? list.filter((t) => parseTeeth(t.tooth).includes(tooth)) : list;
 
   const planned = forTooth(
-    treatments.filter((t) => t.status !== 'tamamlandi' && t.planId === activePlan?.id),
+    treatments.filter(
+      (t) => t.status !== "tamamlandi" && t.planId === activePlan?.id,
+    ),
   );
-  const done = forTooth(treatments.filter((t) => t.status === 'tamamlandi')).sort((a, b) =>
-    a.date < b.date ? 1 : -1,
-  );
-  const sideList = side === 'planned' ? planned : done;
+  const done = forTooth(
+    treatments.filter((t) => t.status === "tamamlandi"),
+  ).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const sideList = side === "planned" ? planned : done;
   const openPlan = plans.find((p) => p.id === openPlanId);
   const openItems = treatments.filter((t) => t.planId === openPlanId);
-  const canDiscount = !readOnly && can('indirim.yap') && showMoney;
+  const canDiscount = !readOnly && can("indirim.yap") && showMoney;
   const [discounting, setDiscounting] = useState(false);
   // İndirim yalnızca ücreti olan ve henüz tamamlanmamış işlemlere
-  const discountable = openItems.filter((t) => t.amount != null && t.status !== 'tamamlandi');
+  const discountable = openItems.filter(
+    (t) => t.amount != null && t.status !== "tamamlandi",
+  );
   // Ücreti girilmemiş işlemler: proforma toplamına girmez; tamamlanmamışlar listeden doldurulur
   const { data: prices } = usePriceList(showMoney);
   const pricer = usePatientPricer(institutionId, showMoney);
   const [filling, setFilling] = useState(false);
   const unpriced = showMoney ? openItems.filter((t) => t.amount == null) : [];
-  const fillable = unpriced.filter((t) => t.status !== 'tamamlandi');
+  const fillable = unpriced.filter((t) => t.status !== "tamamlandi");
   const canFill =
     canWrite &&
     !openPlan?.lockedAt &&
@@ -322,7 +371,7 @@ export function TreatmentPlansTab({
       await fn();
       onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'İşlem yapılamadı.');
+      setError(e instanceof Error ? e.message : "İşlem yapılamadı.");
     } finally {
       setBusy(false);
     }
@@ -340,16 +389,19 @@ export function TreatmentPlansTab({
       );
       setNewPlanTitle(null);
       setOpenPlanId(id);
-      setEditor({ mode: 'new' });
+      setEditor({ mode: "new" });
     });
 
   const openItem = (t: Treatment) => {
     setOpenPlanId(t.planId);
-    if (canWrite) setEditor({ mode: 'edit', treatment: t });
+    if (canWrite) setEditor({ mode: "edit", treatment: t });
   };
 
   const hasCompletionRadiograph = (id: string) =>
-    radiographs.some((r) => !r.invalid && r.treatmentId === id && r.purpose === 'tedavi_sonrasi');
+    radiographs.some(
+      (r) =>
+        !r.invalid && r.treatmentId === id && r.purpose === "tedavi_sonrasi",
+    );
 
   return (
     <>
@@ -368,8 +420,8 @@ export function TreatmentPlansTab({
             <View style={styles.toggle} accessibilityRole="tablist">
               {(
                 [
-                  ['planned', 'Planlanan', planned.length],
-                  ['done', 'Tamamlanan', done.length],
+                  ["planned", "Planlanan", planned.length],
+                  ["done", "Tamamlanan", done.length],
                 ] as const
               ).map(([key, label, count]) => (
                 <Pressable
@@ -377,8 +429,17 @@ export function TreatmentPlansTab({
                   onPress={() => setSide(key)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: side === key }}
-                  style={[styles.toggleItem, side === key && styles.toggleItemOn]}>
-                  <Text style={[styles.toggleText, side === key && styles.toggleTextOn]}>
+                  style={[
+                    styles.toggleItem,
+                    side === key && styles.toggleItemOn,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.toggleText,
+                      side === key && styles.toggleTextOn,
+                    ]}
+                  >
                     {label} {count}
                   </Text>
                 </Pressable>
@@ -390,34 +451,48 @@ export function TreatmentPlansTab({
                 <Pressable
                   onPress={() => onTooth(undefined)}
                   accessibilityRole="button"
-                  hitSlop={8}>
+                  hitSlop={8}
+                >
                   <Text style={styles.link}>Tümünü göster</Text>
                 </Pressable>
               </View>
             ) : null}
-            {side === 'planned' && !activePlan ? (
-              <Text style={styles.empty}>Uygulanan plan yok. Aşağıdan bir plan oluşturun.</Text>
+            {side === "planned" && !activePlan ? (
+              <Text style={styles.empty}>
+                Uygulanan plan yok. Aşağıdan bir plan oluşturun.
+              </Text>
             ) : sideList.length === 0 ? (
               <Text style={styles.empty}>
-                {side === 'planned' ? 'Planlanan işlem yok.' : 'Tamamlanan işlem yok.'}
+                {side === "planned"
+                  ? "Planlanan işlem yok."
+                  : "Tamamlanan işlem yok."}
               </Text>
             ) : (
-              <ScrollView style={sideBySide ? { maxHeight: 340 } : undefined} nestedScrollEnabled>
+              <ScrollView
+                style={sideBySide ? { maxHeight: 340 } : undefined}
+                nestedScrollEnabled
+              >
                 {sideList.map((t, i) => (
                   <Fragment key={t.id}>
                     {i > 0 ? <Divider /> : null}
                     <Pressable
                       onPress={() => openItem(t)}
                       accessibilityRole="button"
-                      style={({ pressed }) => [styles.sideItem, pressed && { opacity: 0.6 }]}>
+                      style={({ pressed }) => [
+                        styles.sideItem,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                    >
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={styles.itemTitle}>
-                          {t.tooth ? <Text style={styles.toothNo}>{t.tooth} · </Text> : null}
+                          {t.tooth ? (
+                            <Text style={styles.toothNo}>{t.tooth} · </Text>
+                          ) : null}
                           {t.procedure}
                         </Text>
                         <Text style={styles.sub}>
-                          {planTitle(t.planId)} ·{' '}
-                          {t.status === 'tamamlandi'
+                          {planTitle(t.planId)} ·{" "}
+                          {t.status === "tamamlandi"
                             ? formatDate(t.date)
                             : treatmentStatusLabels[t.status]}
                         </Text>
@@ -441,10 +516,13 @@ export function TreatmentPlansTab({
               label="Yeni plan"
               icon="add"
               variant="secondary"
-              onPress={() => setNewPlanTitle(`Tedavi planı ${plans.length + 1}`)}
+              onPress={() =>
+                setNewPlanTitle(`Tedavi planı ${plans.length + 1}`)
+              }
             />
           ) : null
-        }>
+        }
+      >
         {newPlanTitle !== null ? (
           <View style={styles.inlineForm}>
             <TextField
@@ -454,20 +532,31 @@ export function TreatmentPlansTab({
               placeholder="Ör. İmplantlı plan"
               hint={
                 activePlan
-                  ? 'Yeni plan uygulanmaz; hasta karar verince “Uygula” ile seçin.'
-                  : 'Hastanın ilk planı olduğu için uygulanır.'
+                  ? "Yeni plan uygulanmaz; hasta karar verince “Uygula” ile seçin."
+                  : "Hastanın ilk planı olduğu için uygulanır."
               }
             />
             <View style={styles.actions}>
-              <Button label="Vazgeç" variant="secondary" onPress={() => setNewPlanTitle(null)} />
-              <Button label="Oluştur" icon="checkmark" onPress={createPlan} disabled={busy} />
+              <Button
+                label="Vazgeç"
+                variant="secondary"
+                onPress={() => setNewPlanTitle(null)}
+              />
+              <Button
+                label="Oluştur"
+                icon="checkmark"
+                onPress={createPlan}
+                disabled={busy}
+              />
             </View>
           </View>
         ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         {plans.length === 0 ? (
-          <Text style={styles.empty}>Bu hasta için henüz tedavi planı yok.</Text>
+          <Text style={styles.empty}>
+            Bu hasta için henüz tedavi planı yok.
+          </Text>
         ) : (
           <>
             {table ? (
@@ -488,7 +577,7 @@ export function TreatmentPlansTab({
             ) : null}
             {plans.map((p, i) => {
               const items = treatments.filter((t) => t.planId === p.id);
-              const completed = items.filter((t) => t.status === 'tamamlandi');
+              const completed = items.filter((t) => t.status === "tamamlandi");
               const apply = (
                 <Switch
                   value={p.isActive}
@@ -507,40 +596,54 @@ export function TreatmentPlansTab({
                     setEditor(null);
                   }}
                   accessibilityRole="button"
-                  accessibilityHint="Planın işlemlerini aç">
+                  accessibilityHint="Planın işlemlerini aç"
+                >
                   <Text style={styles.planTitle} numberOfLines={1}>
                     {p.title}
                   </Text>
                   {p.lockedAt ? (
                     <View style={styles.lockLine}>
-                      <Ionicons name="lock-closed" size={11} color={Colors.textSecondary} />
+                      <Ionicons
+                        name="lock-closed"
+                        size={11}
+                        color={Colors.textSecondary}
+                      />
                       <Text style={styles.lockText} numberOfLines={1}>
                         Kilitli · {formatDate(p.lockedAt)}
-                        {p.lockedByName ? ` · ${p.lockedByName}` : ''}
+                        {p.lockedByName ? ` · ${p.lockedByName}` : ""}
                       </Text>
                     </View>
                   ) : null}
                 </Pressable>
               );
-              const progress = <Progress done={completed.length} total={items.length} />;
+              const progress = (
+                <Progress done={completed.length} total={items.length} />
+              );
               const lockButton = p.lockedAt ? (
                 canUnlock && !readOnly ? (
                   <IconButton
                     icon="lock-closed"
                     color={Colors.primary}
                     label={`${p.title} planının kilidini aç`}
-                    onPress={() => setConfirm({ id: p.id, action: 'ac' })}
+                    onPress={() => setConfirm({ id: p.id, action: "ac" })}
                   />
                 ) : (
-                  <View style={styles.iconButton} accessibilityLabel="Kilitli plan">
-                    <Ionicons name="lock-closed" size={18} color={Colors.primary} />
+                  <View
+                    style={styles.iconButton}
+                    accessibilityLabel="Kilitli plan"
+                  >
+                    <Ionicons
+                      name="lock-closed"
+                      size={18}
+                      color={Colors.primary}
+                    />
                   </View>
                 )
               ) : canWrite && items.length > 0 ? (
                 <IconButton
                   icon="lock-open-outline"
                   label={`${p.title} planını kilitle`}
-                  onPress={() => setConfirm({ id: p.id, action: 'kilitle' })}
+                  onPress={() => setConfirm({ id: p.id, action: "kilitle" })}
                 />
               ) : null;
               const actions = (
@@ -558,7 +661,12 @@ export function TreatmentPlansTab({
                       icon="copy-outline"
                       label={`${p.title} planını kopyala`}
                       onPress={() =>
-                        run(() => patientRepository.copyPlan(p.id, `${p.title} (kopya)`))
+                        run(() =>
+                          patientRepository.copyPlan(
+                            p.id,
+                            `${p.title} (kopya)`,
+                          ),
+                        )
                       }
                     />
                   ) : null}
@@ -566,22 +674,28 @@ export function TreatmentPlansTab({
                     <IconButton
                       icon="trash-outline"
                       label={`${p.title} planını sil`}
-                      onPress={() => setConfirm({ id: p.id, action: 'sil' })}
+                      onPress={() => setConfirm({ id: p.id, action: "sil" })}
                     />
                   ) : null}
                 </View>
               );
               const confirmBox =
                 confirm?.id === p.id ? (
-                  <View style={[styles.confirm, confirm.action !== 'sil' && styles.confirmInfo]}>
+                  <View
+                    style={[
+                      styles.confirm,
+                      confirm.action !== "sil" && styles.confirmInfo,
+                    ]}
+                  >
                     <Text
                       style={[
                         styles.confirmText,
-                        confirm.action !== 'sil' && styles.confirmInfoText,
-                      ]}>
-                      {confirm.action === 'sil'
+                        confirm.action !== "sil" && styles.confirmInfoText,
+                      ]}
+                    >
+                      {confirm.action === "sil"
                         ? `“${p.title}” ve içindeki planlanan işlemler silinsin mi? Bu geri alınamaz.`
-                        : confirm.action === 'kilitle'
+                        : confirm.action === "kilitle"
                           ? `Hasta “${p.title}” planını onayladı mı? Kilitlenince işlem eklenemez; işlemlerin ücreti, dişi ve türü değiştirilemez. İşlemler yine tamamlandı olarak işaretlenir. Kilidi yalnızca klinik sahibi açabilir.`
                           : `“${p.title}” planının kilidi açılsın mı? Açılınca fiyatlar ve işlemler yeniden değiştirilebilir; kilidi açan kişi kaydedilir.`}
                     </Text>
@@ -593,26 +707,26 @@ export function TreatmentPlansTab({
                       />
                       <Button
                         label={
-                          confirm.action === 'sil'
-                            ? 'Sil'
-                            : confirm.action === 'kilitle'
-                              ? 'Kilitle'
-                              : 'Kilidi aç'
+                          confirm.action === "sil"
+                            ? "Sil"
+                            : confirm.action === "kilitle"
+                              ? "Kilitle"
+                              : "Kilidi aç"
                         }
                         icon={
-                          confirm.action === 'sil'
-                            ? 'trash-outline'
-                            : confirm.action === 'kilitle'
-                              ? 'lock-closed-outline'
-                              : 'lock-open-outline'
+                          confirm.action === "sil"
+                            ? "trash-outline"
+                            : confirm.action === "kilitle"
+                              ? "lock-closed-outline"
+                              : "lock-open-outline"
                         }
                         disabled={busy}
                         onPress={() =>
                           run(async () => {
-                            if (confirm.action === 'sil') {
+                            if (confirm.action === "sil") {
                               await patientRepository.deletePlan(p.id);
                               if (openPlanId === p.id) setOpenPlanId(undefined);
-                            } else if (confirm.action === 'kilitle') {
+                            } else if (confirm.action === "kilitle") {
                               await patientRepository.lockPlan(p.id);
                               setEditor(null);
                             } else {
@@ -630,24 +744,37 @@ export function TreatmentPlansTab({
                 <Fragment key={p.id}>
                   {i > 0 || table ? <Divider /> : null}
                   {table ? (
-                    <View style={[styles.tableRow, p.isActive && styles.rowActive]}>
+                    <View
+                      style={[styles.tableRow, p.isActive && styles.rowActive]}
+                    >
                       <View style={styles.cApply}>{apply}</View>
                       <View style={styles.cTitle}>{title}</View>
-                      <Text style={[styles.td, styles.cDoctor]} numberOfLines={1}>
+                      <Text
+                        style={[styles.td, styles.cDoctor]}
+                        numberOfLines={1}
+                      >
                         {p.doctorName}
                       </Text>
-                      <Text style={[styles.td, styles.cDate]}>{formatDate(p.createdAt)}</Text>
+                      <Text style={[styles.td, styles.cDate]}>
+                        {formatDate(p.createdAt)}
+                      </Text>
                       <View style={styles.cProgress}>{progress}</View>
                       {showMoney ? (
                         <>
-                          <Text style={[styles.td, styles.cMoney]}>{formatTL(sum(items))}</Text>
-                          <Text style={[styles.td, styles.cMoney]}>{formatTL(sum(completed))}</Text>
+                          <Text style={[styles.td, styles.cMoney]}>
+                            {formatTL(sum(items))}
+                          </Text>
+                          <Text style={[styles.td, styles.cMoney]}>
+                            {formatTL(sum(completed))}
+                          </Text>
                         </>
                       ) : null}
                       <View style={styles.cActions}>{actions}</View>
                     </View>
                   ) : (
-                    <View style={[styles.planCard, p.isActive && styles.rowActive]}>
+                    <View
+                      style={[styles.planCard, p.isActive && styles.rowActive]}
+                    >
                       <View style={styles.planCardHead}>
                         <View style={{ flex: 1 }}>{title}</View>
                         <Text style={styles.sub}>Uygula</Text>
@@ -659,8 +786,9 @@ export function TreatmentPlansTab({
                       {progress}
                       <View style={styles.planCardFoot}>
                         {showMoney ? (
-                          <Text style={styles.sub}>
-                            Planlanan {formatTL(sum(items))} · Tamamlanan {formatTL(sum(completed))}
+                          <Text style={[styles.sub, styles.planCardTotals]}>
+                            Planlanan {formatTL(sum(items))} · Tamamlanan{" "}
+                            {formatTL(sum(completed))}
                           </Text>
                         ) : (
                           <View />
@@ -682,8 +810,11 @@ export function TreatmentPlansTab({
         <Card
           title={openPlan.title}
           action={
-            <View style={styles.iconActions}>
-              {canDiscount && !openPlan.lockedAt && !discounting && discountable.length > 0 ? (
+            <View style={styles.openPlanActions}>
+              {canDiscount &&
+              !openPlan.lockedAt &&
+              !discounting &&
+              discountable.length > 0 ? (
                 <Button
                   label="İndirim"
                   icon="pricetag-outline"
@@ -707,7 +838,7 @@ export function TreatmentPlansTab({
                   label="İşlem ekle"
                   icon="add"
                   variant="secondary"
-                  onPress={() => setEditor({ mode: 'new' })}
+                  onPress={() => setEditor({ mode: "new" })}
                 />
               ) : null}
               <IconButton
@@ -719,17 +850,24 @@ export function TreatmentPlansTab({
                 }}
               />
             </View>
-          }>
+          }
+        >
           <Text style={styles.sub}>
-            {openPlan.isActive ? 'Uygulanan plan' : 'Uygulanmayan plan'} · {openPlan.doctorName}
+            {openPlan.isActive ? "Uygulanan plan" : "Uygulanmayan plan"} ·{" "}
+            {openPlan.doctorName}
           </Text>
           {openPlan.lockedAt ? (
             <View style={styles.lockBanner}>
-              <Ionicons name="lock-closed" size={16} color={Colors.primaryDeep} />
+              <Ionicons
+                name="lock-closed"
+                size={16}
+                color={Colors.primaryDeep}
+              />
               <Text style={styles.lockBannerText}>
                 Hasta onayıyla kilitlendi ({formatDate(openPlan.lockedAt)}
-                {openPlan.lockedByName ? `, ${openPlan.lockedByName}` : ''}). Anlaşılan fiyatlar
-                tedavi bitene kadar aynı kalır; işlemler yalnızca tamamlandı olarak işaretlenir.
+                {openPlan.lockedByName ? `, ${openPlan.lockedByName}` : ""}).
+                Anlaşılan fiyatlar tedavi bitene kadar aynı kalır; işlemler
+                yalnızca tamamlandı olarak işaretlenir.
               </Text>
             </View>
           ) : null}
@@ -738,7 +876,9 @@ export function TreatmentPlansTab({
               key={openPlan.id}
               planId={openPlan.id}
               items={discountable}
-              limitPct={can('indirim.sinirsiz') ? null : clinic.discountLimitPct}
+              limitPct={
+                can("indirim.sinirsiz") ? null : clinic.discountLimitPct
+              }
               profit={costs.data.profit}
               onCancel={() => setDiscounting(false)}
               onDone={() => {
@@ -747,22 +887,32 @@ export function TreatmentPlansTab({
               }}
             />
           ) : null}
-          {openItems.length > 0 && showMoney && sum(openItems) < listSum(openItems) ? (
+          {openItems.length > 0 &&
+          showMoney &&
+          sum(openItems) < listSum(openItems) ? (
             <Text style={styles.discountNote}>
-              Plan toplamı {formatTL(sum(openItems))} · liste fiyatı {formatTL(listSum(openItems))}{' '}
-              · indirim {formatTL(listSum(openItems) - sum(openItems))}
+              Plan toplamı {formatTL(sum(openItems))} · liste fiyatı{" "}
+              {formatTL(listSum(openItems))} · indirim{" "}
+              {formatTL(listSum(openItems) - sum(openItems))}
             </Text>
           ) : null}
           {unpriced.length > 0 && !filling ? (
             <View style={styles.priceBanner}>
-              <Ionicons name="alert-circle-outline" size={18} color={Colors.warning} />
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={Colors.warning}
+              />
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={styles.priceBannerText}>
-                  {unpriced.length} işlemin ücreti girilmemiş; plan toplamına ve proformaya girmez.
+                  {unpriced.length} işlemin ücreti girilmemiş; plan toplamına ve
+                  proformaya girmez.
                   {unpriced.length > fillable.length
-                    ? ' Tamamlanmış işlemin ücreti girilirse hastanın borcuna eklenir; onları tek tek düzenleyin.'
-                    : ''}
-                  {openPlan.lockedAt ? ' Kilitli planda ücret değiştirilemez.' : ''}
+                    ? " Tamamlanmış işlemin ücreti girilirse hastanın borcuna eklenir; onları tek tek düzenleyin."
+                    : ""}
+                  {openPlan.lockedAt
+                    ? " Kilitli planda ücret değiştirilemez."
+                    : ""}
                 </Text>
                 {canFill ? (
                   <Button
@@ -795,14 +945,19 @@ export function TreatmentPlansTab({
           ) : null}
           {editor ? (
             <TreatmentForm
-              key={editor.mode === 'edit' ? editor.treatment.id : `yeni-${openPlan.id}`}
+              key={
+                editor.mode === "edit"
+                  ? editor.treatment.id
+                  : `yeni-${openPlan.id}`
+              }
               editor={editor}
               patientId={patientId}
               institutionId={institutionId}
               planId={openPlan.id}
               locked={!!openPlan.lockedAt}
               hasCompletionRadiograph={
-                editor.mode === 'edit' && hasCompletionRadiograph(editor.treatment.id)
+                editor.mode === "edit" &&
+                hasCompletionRadiograph(editor.treatment.id)
               }
               onCancel={() => setEditor(null)}
               onDone={() => {
@@ -818,19 +973,29 @@ export function TreatmentPlansTab({
               <Fragment key={t.id}>
                 {i > 0 ? <Divider /> : null}
                 <Pressable
-                  onPress={canWrite ? () => setEditor({ mode: 'edit', treatment: t }) : undefined}
+                  onPress={
+                    canWrite
+                      ? () => setEditor({ mode: "edit", treatment: t })
+                      : undefined
+                  }
                   disabled={!canWrite}
-                  accessibilityRole={canWrite ? 'button' : undefined}
-                  accessibilityHint={canWrite ? 'İşlemi düzenle' : undefined}
-                  style={({ pressed }) => [styles.sideItem, pressed && { opacity: 0.6 }]}>
+                  accessibilityRole={canWrite ? "button" : undefined}
+                  accessibilityHint={canWrite ? "İşlemi düzenle" : undefined}
+                  style={({ pressed }) => [
+                    styles.sideItem,
+                    pressed && { opacity: 0.6 },
+                  ]}
+                >
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.itemTitle}>
-                      {t.tooth ? <Text style={styles.toothNo}>{t.tooth} · </Text> : null}
+                      {t.tooth ? (
+                        <Text style={styles.toothNo}>{t.tooth} · </Text>
+                      ) : null}
                       {t.procedure}
                     </Text>
                     <Text style={styles.sub}>
                       {treatmentKindLabels[t.kind]} · {formatDate(t.date)}
-                      {t.note ? ` · ${t.note}` : ''}
+                      {t.note ? ` · ${t.note}` : ""}
                     </Text>
                   </View>
                   {showMoney ? (
@@ -840,7 +1005,10 @@ export function TreatmentPlansTab({
                       <Text style={styles.noPrice}>Ücret yok</Text>
                     )
                   ) : null}
-                  <Badge label={treatmentStatusLabels[t.status]} tone={statusTone[t.status]} />
+                  <Badge
+                    label={treatmentStatusLabels[t.status]}
+                    tone={statusTone[t.status]}
+                  />
                 </Pressable>
                 {costs.canWrite || costs.canRead ? (
                   <ItemExpenses
@@ -882,7 +1050,12 @@ function FillPricesForm({
     const item = matchPrice(t.procedure, prices);
     const q = item ? quote(item) : null;
     const amount = q ? quoteTotal(q, tariff, t.tooth).total : 0;
-    return { t, item, q, match: item && q ? { id: item.id, name: item.name, amount } : undefined };
+    return {
+      t,
+      item,
+      q,
+      match: item && q ? { id: item.id, name: item.name, amount } : undefined,
+    };
   });
   const [picked, setPicked] = useState(
     () => new Set(rows.filter((r) => r.match).map((r) => r.t.id)),
@@ -903,13 +1076,18 @@ function FillPricesForm({
     setError(null);
     try {
       for (const r of chosen)
-        await patientRepository.setTreatmentPrice(r.t.id, r.match!.amount, r.match!.id, {
-          institutionId: r.q?.institutionId,
-          tdbCode: r.q?.tdbCode,
-        });
+        await patientRepository.setTreatmentPrice(
+          r.t.id,
+          r.match!.amount,
+          r.match!.id,
+          {
+            institutionId: r.q?.institutionId,
+            tdbCode: r.q?.tdbCode,
+          },
+        );
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ücretler kaydedilemedi.');
+      setError(e instanceof Error ? e.message : "Ücretler kaydedilemedi.");
       setSaving(false);
     }
   };
@@ -918,8 +1096,8 @@ function FillPricesForm({
     <View style={styles.inlineForm}>
       <Text style={styles.formTitle}>Fiyat listesinden doldur</Text>
       <Text style={styles.sub}>
-        İşlem adına uyan fiyat önerildi. Uymayanların işaretini kaldırın; listede olmayanlara ücreti
-        işleme dokunup elle girin.
+        İşlem adına uyan fiyat önerildi. Uymayanların işaretini kaldırın;
+        listede olmayanlara ücreti işleme dokunup elle girin.
       </Text>
       {rows.map(({ t, match }) => {
         const on = !!match && picked.has(t.id);
@@ -930,30 +1108,42 @@ function FillPricesForm({
             disabled={!match}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: on, disabled: !match }}
-            style={styles.fillRow}>
+            style={styles.fillRow}
+          >
             <Ionicons
-              name={on ? 'checkbox' : 'square-outline'}
+              name={on ? "checkbox" : "square-outline"}
               size={20}
               color={match ? Colors.primary : Colors.border}
             />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.itemTitle}>
-                {t.tooth ? <Text style={styles.toothNo}>{t.tooth} · </Text> : null}
+                {t.tooth ? (
+                  <Text style={styles.toothNo}>{t.tooth} · </Text>
+                ) : null}
                 {t.procedure}
               </Text>
               <Text style={styles.sub}>
-                {match ? `Listede: ${match.name}` : 'Fiyat listesinde karşılığı yok'}
+                {match
+                  ? `Listede: ${match.name}`
+                  : "Fiyat listesinde karşılığı yok"}
               </Text>
             </View>
-            {match ? <Text style={styles.amount}>{formatTL(match.amount)}</Text> : null}
+            {match ? (
+              <Text style={styles.amount}>{formatTL(match.amount)}</Text>
+            ) : null}
           </Pressable>
         );
       })}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
-        <Button label="Vazgeç" variant="secondary" onPress={onCancel} disabled={saving} />
         <Button
-          label={saving ? 'Kaydediliyor…' : `Uygula (${chosen.length})`}
+          label="Vazgeç"
+          variant="secondary"
+          onPress={onCancel}
+          disabled={saving}
+        />
+        <Button
+          label={saving ? "Kaydediliyor…" : `Uygula (${chosen.length})`}
           icon="checkmark"
           onPress={apply}
           disabled={saving || chosen.length === 0}
@@ -969,9 +1159,10 @@ function Progress({ done, total }: { done: number; total: number }) {
     <View
       style={styles.progress}
       accessibilityRole="progressbar"
-      accessibilityLabel={`${total} işlemin ${done} tanesi tamamlandı`}>
+      accessibilityLabel={`${total} işlemin ${done} tanesi tamamlandı`}
+    >
       <View style={[styles.progressFill, { width: `${pct}%` }]} />
-      <Text style={[styles.progressText, pct > 55 && { color: '#FFFFFF' }]}>
+      <Text style={[styles.progressText, pct > 55 && { color: "#FFFFFF" }]}>
         {done} / {total}
       </Text>
     </View>
@@ -985,12 +1176,12 @@ function IconButton({
   color = Colors.textSecondary,
 }: {
   icon:
-    | 'copy-outline'
-    | 'trash-outline'
-    | 'close'
-    | 'lock-closed'
-    | 'lock-open-outline'
-    | 'document-text-outline';
+    | "copy-outline"
+    | "trash-outline"
+    | "close"
+    | "lock-closed"
+    | "lock-open-outline"
+    | "document-text-outline";
   label: string;
   onPress: () => void;
   color?: string;
@@ -1001,7 +1192,8 @@ function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={6}
-      style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.6 }]}
+    >
       <Ionicons name={icon} size={18} color={color} />
     </Pressable>
   );
@@ -1009,40 +1201,60 @@ function IconButton({
 
 const styles = StyleSheet.create({
   top: { gap: Spacing.lg },
-  topWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  topWide: { flexDirection: "row", alignItems: "flex-start" },
   side: { gap: Spacing.sm },
   sideWide: { flex: 1, minWidth: 280 },
   toggle: {
-    flexDirection: 'row',
+    flexDirection: "row",
     backgroundColor: Colors.background,
     borderRadius: Radius.pill,
     padding: 3,
   },
   toggleItem: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: 8,
     borderRadius: Radius.pill,
   },
   toggleItemOn: { backgroundColor: Colors.primary },
-  toggleText: { fontSize: 13, fontFamily: Fonts.bodyMedium, color: Colors.textSecondary },
-  toggleTextOn: { color: '#FFFFFF', fontFamily: Fonts.bodySemi },
-  toothFilter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  toothFilterText: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
+  toggleText: {
+    fontSize: 13,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.textSecondary,
+  },
+  toggleTextOn: { color: "#FFFFFF", fontFamily: Fonts.bodySemi },
+  toothFilter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  toothFilterText: {
+    fontSize: 13,
+    fontFamily: Fonts.bodySemi,
+    color: Colors.text,
+  },
   sideItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.md,
     paddingVertical: Spacing.sm,
   },
   itemTitle: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
   toothNo: { color: Colors.primary },
-  amount: { fontSize: 13, fontFamily: Fonts.bodyMedium, color: Colors.textSecondary },
+  amount: {
+    fontSize: 13,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.textSecondary,
+  },
   sub: { fontSize: 12, color: Colors.textSecondary },
   empty: { fontSize: 14, color: Colors.textMuted },
   link: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.primary },
   error: { fontSize: 13, color: Colors.danger },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm },
+  actions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: Spacing.sm,
+  },
   inlineForm: {
     gap: Spacing.md,
     padding: Spacing.md,
@@ -1052,15 +1264,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.sm,
     borderRadius: Radius.md,
   },
   tableHead: { backgroundColor: Colors.background },
-  rowActive: { backgroundColor: '#F2F9F8' },
+  rowActive: { backgroundColor: "#F2F9F8" },
   th: { fontSize: 11, fontFamily: Fonts.bodySemi, color: Colors.textMuted },
   td: { fontSize: 13, color: Colors.textSecondary },
   cApply: { width: 56 },
@@ -1070,32 +1282,53 @@ const styles = StyleSheet.create({
   cProgress: { width: 96 },
   cMoney: { width: 96 },
   cActions: { width: 124 },
-  planTitle: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.primary },
-  iconActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  planTitle: {
+    fontSize: 14,
+    fontFamily: Fonts.bodySemi,
+    color: Colors.primary,
+  },
+  iconActions: { flexDirection: "row", alignItems: "center", gap: 4 },
+  // Açık planın başlık düğmeleri: dar ekranda alt satıra iner, ekran dışına taşmaz
+  openPlanActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    marginLeft: Spacing.sm,
+  },
   iconButton: { padding: 6, borderRadius: Radius.sm },
   progress: {
     height: 20,
     borderRadius: Radius.pill,
-    backgroundColor: '#E6EBE9',
-    overflow: 'hidden',
-    justifyContent: 'center',
+    backgroundColor: "#E6EBE9",
+    overflow: "hidden",
+    justifyContent: "center",
   },
   progressFill: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     top: 0,
     bottom: 0,
     backgroundColor: Colors.primary,
   },
   progressText: {
-    textAlign: 'center',
+    textAlign: "center",
     fontSize: 11,
     fontFamily: Fonts.bodySemi,
     color: Colors.text,
   },
   planCard: { gap: Spacing.sm, padding: Spacing.sm, borderRadius: Radius.md },
-  planCardHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  planCardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  planCardHead: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  planCardFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.sm,
+  },
+  // Dar ekranda tutar yazısı iki satıra iner, simgeler ekran dışına taşmaz
+  planCardTotals: { flexShrink: 1 },
   confirm: {
     gap: Spacing.sm,
     padding: Spacing.md,
@@ -1105,18 +1338,36 @@ const styles = StyleSheet.create({
   confirmText: { fontSize: 13, color: Colors.danger },
   formTitle: { fontSize: 15, fontFamily: Fonts.bodyBold, color: Colors.text },
   formLabel: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.text },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 4 },
-  preview: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.primaryDeep },
-  oldPrice: { fontSize: 11, color: Colors.textMuted, textDecorationLine: 'line-through' },
+  checkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingVertical: 4,
+  },
+  preview: {
+    fontSize: 13,
+    fontFamily: Fonts.bodySemi,
+    color: Colors.primaryDeep,
+  },
+  oldPrice: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    textDecorationLine: "line-through",
+  },
   newPrice: { color: Colors.success },
   discountNote: { fontSize: 12, color: Colors.success },
   confirmInfo: { backgroundColor: Colors.primarySoft },
   confirmInfoText: { color: Colors.primaryDeep },
-  lockLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  lockLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
   lockText: { fontSize: 11, color: Colors.textSecondary },
   lockBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: Spacing.sm,
     padding: Spacing.md,
     borderRadius: Radius.md,
@@ -1124,14 +1375,23 @@ const styles = StyleSheet.create({
   },
   lockBannerText: { flex: 1, fontSize: 13, color: Colors.primaryDeep },
   priceBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: Spacing.sm,
     padding: Spacing.md,
     borderRadius: Radius.md,
     backgroundColor: Colors.warningSoft,
   },
   priceBannerText: { fontSize: 13, color: Colors.text, lineHeight: 18 },
-  noPrice: { fontSize: 12, fontFamily: Fonts.bodyMedium, color: Colors.warning },
-  fillRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 6 },
+  noPrice: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.warning,
+  },
+  fillRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    paddingVertical: 6,
+  },
 });

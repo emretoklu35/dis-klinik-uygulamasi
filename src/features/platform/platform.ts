@@ -16,6 +16,7 @@ import {
   type Subscription,
   type UpgradeKind,
 } from '@/features/subscription/subscription';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type PlatformClinic = {
   id: string;
@@ -131,7 +132,9 @@ const nul = <T>(v: T | null | undefined) => (v ?? null) as T;
 
 export const platformRepository = {
   async list(): Promise<PlatformClinic[]> {
-    const { data, error } = await supabase.rpc('platform_clinics');
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('platform_clinics').range(a, b),
+    );
     if (error) throw toAppError(error, 'Klinikler yüklenemedi.');
     return (data ?? []).map((r) => ({
       id: r.id,
@@ -257,7 +260,9 @@ export const platformRepository = {
   },
 
   async payments(clinicId: string): Promise<SubscriptionPayment[]> {
-    const { data, error } = await supabase.rpc('platform_payments', { p_clinic: clinicId });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('platform_payments', { p_clinic: clinicId }).range(a, b),
+    );
     if (error) throw toAppError(error, 'Ödemeler yüklenemedi.');
     return (data ?? []).map((r) => ({
       id: r.id,
@@ -271,7 +276,9 @@ export const platformRepository = {
   },
 
   async requests(): Promise<UpgradeRequest[]> {
-    const { data, error } = await supabase.rpc('platform_upgrade_requests');
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('platform_upgrade_requests').range(a, b),
+    );
     if (error) throw toAppError(error, 'Talepler yüklenemedi.');
     return (data ?? []).map((r) => ({
       id: r.id,

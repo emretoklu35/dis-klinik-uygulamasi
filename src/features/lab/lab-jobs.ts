@@ -11,6 +11,7 @@ import { toClinicLocal, todayKey } from '@/lib/dates';
 import { toAppError } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type LabJobStatus = 'labda' | 'provada' | 'hazir' | 'takildi' | 'iptal';
 
@@ -75,10 +76,14 @@ export const appointmentBeforeReturn = (j: LabJob) =>
 export const isOpen = (j: LabJob) => j.status !== 'takildi' && j.status !== 'iptal';
 
 async function list(clinicId: string, patientId?: string): Promise<LabJob[]> {
-  const { data, error } = await supabase.rpc('lab_job_list', {
-    p_clinic: clinicId,
-    p_patient: patientId,
-  });
+  const { data, error } = await fetchAll((a, b) =>
+    supabase
+      .rpc('lab_job_list', {
+        p_clinic: clinicId,
+        p_patient: patientId,
+      })
+      .range(a, b),
+  );
   if (error) throw toAppError(error, 'Laboratuvar işleri yüklenemedi.');
   return (data ?? []).map((r) => ({
     id: r.id,

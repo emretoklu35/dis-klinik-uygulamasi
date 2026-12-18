@@ -12,6 +12,7 @@ import { addDays, fromDateKey, startOfWeek, todayKey } from '@/lib/dates';
 import { toAppError } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 // ----------------------------------------------------------------------------
 // Tarih aralığı
@@ -213,11 +214,15 @@ export function previousRange(r: DateRange): DateRange {
 
 export const reportsRepository = {
   async doctorPerformance(clinicId: string, r: DateRange): Promise<DoctorPerformance[]> {
-    const { data, error } = await supabase.rpc('report_doctor_performance', {
-      p_clinic: clinicId,
-      p_from: r.from,
-      p_to: r.to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_doctor_performance', {
+          p_clinic: clinicId,
+          p_from: r.from,
+          p_to: r.to,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Rapor yüklenemedi.');
     return (data ?? []).map((x) => ({
       doctorId: x.doctor_member_id,
@@ -239,11 +244,15 @@ export const reportsRepository = {
   },
 
   async unfinishedPlans(clinicId: string, r: DateRange): Promise<UnfinishedPlan[]> {
-    const { data, error } = await supabase.rpc('report_unfinished_plans', {
-      p_clinic: clinicId,
-      p_from: r.from,
-      p_to: r.to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_unfinished_plans', {
+          p_clinic: clinicId,
+          p_from: r.from,
+          p_to: r.to,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Rapor yüklenemedi.');
     return (data ?? []).map((x) => ({
       planId: x.plan_id,
@@ -267,11 +276,15 @@ export const reportsRepository = {
   },
 
   async payments(clinicId: string, r: DateRange): Promise<PaymentRow[]> {
-    const { data, error } = await supabase.rpc('report_payments', {
-      p_clinic: clinicId,
-      p_from: r.from,
-      p_to: r.to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_payments', {
+          p_clinic: clinicId,
+          p_from: r.from,
+          p_to: r.to,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Rapor yüklenemedi.');
     return (data ?? []).map((x) => ({
       id: x.id,
@@ -286,11 +299,15 @@ export const reportsRepository = {
   },
 
   async completedTreatments(clinicId: string, r: DateRange): Promise<CompletedTreatment[]> {
-    const { data, error } = await supabase.rpc('report_completed_treatments', {
-      p_clinic: clinicId,
-      p_from: r.from,
-      p_to: r.to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_completed_treatments', {
+          p_clinic: clinicId,
+          p_from: r.from,
+          p_to: r.to,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Rapor yüklenemedi.');
     return (data ?? []).map((x) => ({
       id: x.treatment_id,
@@ -311,12 +328,16 @@ export const reportsRepository = {
     r: DateRange,
     basis: CommissionBasis,
   ): Promise<CommissionItem[]> {
-    const { data, error } = await supabase.rpc('report_commission_items', {
-      p_clinic: clinicId,
-      p_from: r.from,
-      p_to: r.to,
-      p_basis: basis,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_commission_items', {
+          p_clinic: clinicId,
+          p_from: r.from,
+          p_to: r.to,
+          p_basis: basis,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Rapor yüklenemedi.');
     return (data ?? []).map((x) => ({
       doctorId: x.doctor_member_id,

@@ -12,6 +12,7 @@ import { toAppError } from '@/lib/db-errors';
 import type { Database } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 type TreatmentKind = Database['public']['Enums']['treatment_kind'];
 
@@ -45,7 +46,9 @@ export function useConsentInbox() {
   const enabled = can('belge.yaz') && clinic.consent.check;
   const load = useCallback(async (): Promise<ConsentInboxRow[]> => {
     if (!enabled) return [];
-    const { data, error } = await supabase.rpc('consent_inbox', { p_clinic: clinic.id });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('consent_inbox', { p_clinic: clinic.id }).range(a, b),
+    );
     if (error) throw toAppError(error, 'Onam listesi yüklenemedi.');
     return (data ?? []).map((r) => ({
       patientId: r.patient_id,

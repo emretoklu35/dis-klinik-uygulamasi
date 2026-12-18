@@ -10,6 +10,7 @@ import type { Database } from '@/lib/database.types';
 import { toAppError, unwrap } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type CheckGroup = 'acilis' | 'kapanis' | 'kontrol';
 export type CheckFreq = 'gunluk' | 'haftalik' | 'aylik';
@@ -144,11 +145,15 @@ export const checksRepository = {
   },
 
   async calendar(clinicId: string, from: string, to: string): Promise<CalendarCell[]> {
-    const { data, error } = await supabase.rpc('check_calendar', {
-      p_clinic: clinicId,
-      p_from: from,
-      p_to: to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('check_calendar', {
+          p_clinic: clinicId,
+          p_from: from,
+          p_to: to,
+        })
+        .range(a, b),
+    );
     if (error) throw toAppError(error, 'Kontrol takvimi yüklenemedi.');
     return (data ?? []).map((r) => ({
       routineId: r.routine_id,

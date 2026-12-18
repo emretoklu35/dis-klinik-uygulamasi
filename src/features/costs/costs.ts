@@ -6,6 +6,7 @@
 
 import { unwrap } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type Currency = 'TRY' | 'USD' | 'EUR';
 export const currencyLabels: Record<Currency, string> = { TRY: '₺ TL', USD: '$ USD', EUR: '€ EUR' };
@@ -194,11 +195,15 @@ export type ExpenseRow = {
 
 export const labRepository = {
   async candidates(clinicId: string, from: string, to: string): Promise<LabCandidate[]> {
-    const { data, error } = await supabase.rpc('lab_candidates', {
-      p_clinic: clinicId,
-      p_from: from,
-      p_to: to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('lab_candidates', {
+          p_clinic: clinicId,
+          p_from: from,
+          p_to: to,
+        })
+        .range(a, b),
+    );
     if (error) throw new Error(error.message || 'İşler yüklenemedi.');
     return (data ?? []).map((r) => ({
       treatmentId: r.treatment_id,
@@ -290,11 +295,15 @@ export const labRepository = {
   },
 
   async expenses(clinicId: string, from: string, to: string): Promise<ExpenseRow[]> {
-    const { data, error } = await supabase.rpc('report_expenses', {
-      p_clinic: clinicId,
-      p_from: from,
-      p_to: to,
-    });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase
+        .rpc('report_expenses', {
+          p_clinic: clinicId,
+          p_from: from,
+          p_to: to,
+        })
+        .range(a, b),
+    );
     if (error) throw new Error(error.message || 'Giderler yüklenemedi.');
     return (data ?? []).map((r) => ({
       kind: r.kind as ExpenseRow['kind'],

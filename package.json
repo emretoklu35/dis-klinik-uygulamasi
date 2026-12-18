@@ -61,7 +61,7 @@
     "db:status": "PATH=\"$PATH:$HOME/.docker/bin\" supabase status",
     "db:reset": "PATH=\"$PATH:$HOME/.docker/bin\" supabase db reset",
     "db:test": "PATH=\"$PATH:$HOME/.docker/bin\" supabase test db",
-    "test:senaryo": "PATH=\"$PATH:$HOME/.docker/bin:/usr/local/bin\" node scripts/senaryo/senaryolar.mjs",
+    "test:senaryo": "PATH=\"$PATH:$HOME/.docker/bin:/usr/local/bin\" sh -c 'node scripts/senaryo/senaryolar.mjs && node scripts/senaryo/fonksiyonlar.mjs && node scripts/senaryo/guvenlik.mjs'",
     "db:types": "PATH=\"$PATH:$HOME/.docker/bin\" supabase gen types typescript --local > src/lib/database.types.ts"
   },
   "private": true

@@ -32,6 +32,8 @@ import { addDays, todayKey, toClinicLocal } from '@/lib/dates';
 type ViewKey = 'tumu' | 'bugun' | 'kontrol' | 'borclu' | 'yeni' | 'kvkk';
 
 const NEW_DAYS = 30;
+/** Listede bir seferde çizilen hasta sayısı */
+const PAGE = 100;
 
 export default function PatientsScreen() {
   const onBack = useTabRootBack();
@@ -94,6 +96,15 @@ export default function PatientsScreen() {
   ];
   const activeFilter = filters.find((f) => f.key === view) ?? filters[0];
   const rows = data.filter(activeFilter.test);
+  // Binlerce satırı tek seferde çizmek ekranı kilitler: ilk bölüm çizilir, gerisi istenince
+  const [shown, setShown] = useState(PAGE);
+  const [shownFor, setShownFor] = useState('');
+  const listKey = `${view}|${deferredQuery}`;
+  if (shownFor !== listKey) {
+    setShownFor(listKey);
+    setShown(PAGE);
+  }
+  const visibleRows = rows.slice(0, shown);
 
   const flagsFor = (p: PatientSummary): RowFlags => ({
     today: todayIds.has(p.id),
@@ -232,7 +243,7 @@ export default function PatientsScreen() {
               someChecked={visibleSelected > 0}
               onToggleAll={toggleAll}
             />
-            {rows.map((p, i) => (
+            {visibleRows.map((p, i) => (
               <Fragment key={p.id}>
                 {i > 0 && <Divider />}
                 <PatientTableRow
@@ -248,7 +259,7 @@ export default function PatientsScreen() {
             ))}
           </View>
         ) : (
-          rows.map((p, i) => (
+          visibleRows.map((p, i) => (
             <Fragment key={p.id}>
               {i > 0 && <Divider />}
               <PatientCardRow
@@ -262,6 +273,16 @@ export default function PatientsScreen() {
             </Fragment>
           ))
         )}
+        {rows.length > shown ? (
+          <Pressable
+            onPress={() => setShown((n) => n + PAGE)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}>
+            <Text style={styles.moreText}>
+              Daha fazla göster ({rows.length - shown} hasta daha)
+            </Text>
+          </Pressable>
+        ) : null}
       </Card>
 
       {composing ? (
@@ -276,6 +297,14 @@ export default function PatientsScreen() {
 }
 
 const styles = StyleSheet.create({
+  more: {
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    marginTop: Spacing.sm,
+  },
+  moreText: { color: Colors.primary, fontWeight: '600', fontSize: 14 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

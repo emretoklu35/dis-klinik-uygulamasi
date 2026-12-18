@@ -125,7 +125,8 @@ file_size_limit = "50MiB"
 [storage.buckets.belgeler]
 public = false
 file_size_limit = "10MiB"
-allowed_mime_types = ["image/png", "image/jpeg"]
+# Migration (20261218090000_belge_pdf) ile aynı olmalı; yoksa temiz kurulumda PDF reddedilir
+allowed_mime_types = ["image/png", "image/jpeg", "application/pdf"]
 objects_path = "./seed/belgeler"
 
 # Uncomment to configure local storage buckets

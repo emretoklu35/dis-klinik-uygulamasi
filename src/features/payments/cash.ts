@@ -7,6 +7,7 @@ import { useCallback } from 'react';
 
 import { useClinicSession } from '@/features/session/session-context';
 import { unwrap } from '@/lib/db-errors';
+import { fetchAll } from '@/lib/fetch-all';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
 
@@ -46,17 +47,22 @@ export type CashDay = { closing: CashClosing | null; lastReopen: CashReopen | nu
 
 export const cashRepository = {
   async payments(clinicId: string, fromKey: string, toKey: string): Promise<CashPayment[]> {
+    // Uzun dönemlerde (yıllık) 1.000 tahsilatı geçebilir: sayfalarla hepsi alınır
     const rows = unwrap(
-      await supabase
-        .from('patient_payments')
-        .select(
-          'id, patient_id, amount, method, paid_on, invoice_no, patients(first_name, last_name)',
-        )
-        .eq('clinic_id', clinicId)
-        .is('cancelled_at', null)
-        .gte('paid_on', fromKey)
-        .lte('paid_on', toKey)
-        .order('paid_on', { ascending: false }),
+      await fetchAll((a, b) =>
+        supabase
+          .from('patient_payments')
+          .select(
+            'id, patient_id, amount, method, paid_on, invoice_no, patients(first_name, last_name)',
+          )
+          .eq('clinic_id', clinicId)
+          .is('cancelled_at', null)
+          .gte('paid_on', fromKey)
+          .lte('paid_on', toKey)
+          .order('paid_on', { ascending: false })
+          .order('id')
+          .range(a, b),
+      ),
       'Ödemeler yüklenemedi.',
     );
     return rows.map((r) => ({

@@ -11,6 +11,7 @@ import { useClinicSession } from '@/features/session/session-context';
 import { addDays, fromClinicLocal, toClinicLocal, todayKey } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type FlowStage = 'gelecek' | 'bekleme' | 'koltukta' | 'odeme' | 'cikti';
 
@@ -97,7 +98,9 @@ const EMPTY: WorkInbox = {
 export function useWorkInbox() {
   const { clinic } = useClinicSession();
   const load = useCallback(async (): Promise<WorkInbox> => {
-    const { data, error } = await supabase.rpc('work_inbox', { p_clinic: clinic.id });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('work_inbox', { p_clinic: clinic.id }).range(a, b),
+    );
     if (error) throw error;
     const r = data?.[0];
     if (!r) return EMPTY;

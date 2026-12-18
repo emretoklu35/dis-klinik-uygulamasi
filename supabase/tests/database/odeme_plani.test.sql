@@ -6,7 +6,21 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(10);
+select plan(11);
+
+-- Plan, hastanın ödeyeceği tutarı aşamaz (kalan borç + yapılmamış tedaviler − diğer planlar).
+-- Hastanın ödeyeceği tutar en az 20.000 TL olsun diye eksik kısım borç olarak yazılır.
+insert into patient_charges (clinic_id, patient_id, description, amount)
+select 'c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000005', 'test-borc', x.eksik
+  from (select 2000000
+               - coalesce((select total_charged - total_paid from patient_balances
+                            where patient_id = 'e0000000-0000-4000-8000-000000000005'), 0)
+               - coalesce((select sum(t.amount) from treatments t
+                            where t.patient_id = 'e0000000-0000-4000-8000-000000000005'
+                              and t.status <> 'tamamlandi' and t.amount is not null), 0)
+               + coalesce((select sum(greatest(amount - paid, 0)) from installment_status
+                            where patient_id = 'e0000000-0000-4000-8000-000000000005'), 0) as eksik) x
+ where x.eksik > 0;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000004","role":"authenticated"}';
@@ -15,6 +29,10 @@ select throws_ok(
   $$select create_payment_plan('e0000000-0000-4000-8000-000000000005', 'test-taksit', null, '[]')$$,
   '23514', null, 'Taksitsiz plan oluşturulamaz');
 
+select throws_ok(
+  $$select create_payment_plan('e0000000-0000-4000-8000-000000000005', 'test-fazla', null,
+      jsonb_build_array(jsonb_build_object('due_date', current_date + 30, 'amount', 99900000)))$$,
+  '23514', null, 'Hastanın ödeyeceğinden fazla plan açılamaz');
 select lives_ok(
   $$select create_payment_plan('e0000000-0000-4000-8000-000000000005', 'test-taksit', null,
       jsonb_build_array(

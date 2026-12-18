@@ -266,7 +266,7 @@ export const CAPABILITIES: CapabilityRow[] = [
     read: ['odeme.oku'],
     all: ['odeme.tumu'],
   },
-  { label: 'Kasa ve gün sonu', write: ['kasa.kapat'], read: ['kasa.oku'] },
+  { label: 'Kasa ve gün sonu', write: ['kasa.kapat', 'kasa.ac'], read: ['kasa.oku'] },
   { label: 'Raporlar', write: [], read: ['rapor.oku'], own: ['rapor.kendi'] },
   { label: 'Stok', write: ['stok.yonet'], read: ['stok.oku'] },
   { label: 'Maliyet', write: ['maliyet.yaz'], read: ['maliyet.oku'] },

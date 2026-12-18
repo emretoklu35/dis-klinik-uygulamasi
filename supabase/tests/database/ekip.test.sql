@@ -57,8 +57,17 @@ select throws_ok($$select wish_birthday('c0000000-0000-4000-8000-000000000001', 
   '22023', null, 'Paylaşılmayan doğum günü kutlanamaz');
 
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}';
-select is((select count(*)::int from birthday_wishes where member_id = 'b0000000-0000-4000-8000-000000000005'),
-  1, 'Doğum günü sahibi kutlamayı görür');
+-- Önceden gelmiş kutlamalar da olabilir: kişinin gördüğü sayı tablodaki gerçek sayıyla aynı olmalı
+create temp table t_gorulen as
+select count(*)::int as n,
+       count(*) filter (where from_member = 'b0000000-0000-4000-8000-000000000004')::int as resepsiyon
+  from birthday_wishes where member_id = 'b0000000-0000-4000-8000-000000000005';
+reset role;
+select ok(
+  (select n = (select count(*)::int from birthday_wishes
+                where member_id = 'b0000000-0000-4000-8000-000000000005') and resepsiyon = 1
+     from t_gorulen),
+  'Doğum günü sahibi kendisine gelen tüm kutlamaları görür');
 
 select * from finish();
 rollback;

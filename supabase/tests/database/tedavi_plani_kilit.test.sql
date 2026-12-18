@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(12);
+select plan(16);
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000002","role":"authenticated"}';
@@ -40,6 +40,30 @@ select throws_ok(
   '23514', null, 'Kilitli plana işlem eklenemez');
 select throws_ok($$select delete_treatment_plan((select id from treatment_plans where title = 'test-kilit'))$$,
   '23514', null, 'Kilitli plan silinemez');
+
+-- Plana bağlanmadan eklenen işlem (seansta "bugün yapılan başka işlem") kilitli uygulanan
+-- plana yazılamaz; hastanın açık "Ek işlemler" planına gider.
+reset role;
+update treatment_plans set is_active = false where patient_id = 'e0000000-0000-4000-8000-000000000002';
+update treatment_plans set is_active = true where title = 'test-kilit';
+set local role authenticated;
+select lives_ok(
+  $$insert into treatments (clinic_id, patient_id, doctor_member_id, performed_on, procedure, status, kind)
+    values ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002',
+            'b0000000-0000-4000-8000-000000000002', current_date, 'test-plansiz-1', 'tamamlandi', 'dolgu')$$,
+  'Uygulanan plan kilitliyken plansız işlem eklenebilir');
+select is(
+  (select p.title from treatments t join treatment_plans p on p.id = t.plan_id where t.procedure = 'test-plansiz-1'),
+  'Ek işlemler', 'Plansız işlem "Ek işlemler" planına yazılır');
+insert into treatments (clinic_id, patient_id, doctor_member_id, performed_on, procedure, status, kind)
+values ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002',
+        'b0000000-0000-4000-8000-000000000002', current_date, 'test-plansiz-2', 'tamamlandi', 'dolgu');
+select is(
+  (select count(distinct plan_id)::int from treatments where procedure like 'test-plansiz-%'),
+  1, 'Sonraki plansız işlem aynı ek plana yazılır');
+select is(
+  (select title from treatment_plans where patient_id = 'e0000000-0000-4000-8000-000000000002' and is_active),
+  'test-kilit', 'İmzalı plan uygulanan plan olarak kalır');
 
 -- Durum değişebilir; tamamlanınca anlaşılan ücret borca eklenir
 select lives_ok($$update treatments set status = 'tamamlandi', note = 'bitti' where procedure = 'test-kanal'$$,

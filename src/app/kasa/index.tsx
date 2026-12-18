@@ -122,6 +122,8 @@ function DayCloseCard({ today }: { today: string }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState('');
 
   const by = (m: PaymentMethod) => sumOf(todays.data.filter((p) => p.method === m));
   const expected = by('nakit');
@@ -147,7 +149,24 @@ function DayCloseCard({ today }: { today: string }) {
     }
   };
 
-  const c = closing.data;
+  const reopen = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await cashRepository.reopenDay(clinic.id, today, reason.trim());
+      setReason('');
+      setReopening(false);
+      closing.reload();
+      todays.reload();
+    } catch (e) {
+      setError(errorText(e, 'Kasa yeniden açılamadı.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const c = closing.data.closing;
+  const lastReopen = closing.data.lastReopen;
   const closedDiff = c ? c.countedCash - c.expectedCash : 0;
 
   return (
@@ -196,9 +215,84 @@ function DayCloseCard({ today }: { today: string }) {
               Sayılan {formatTL(c.countedCash)}
               {c.note ? ` · ${c.note}` : ''}
             </Text>
+            <Text style={styles.darkMuted}>
+              Bu günün nakit kayıtları kilitli. Düzeltme gerekirse kasa yeniden açılır.
+            </Text>
           </View>
         </View>
-      ) : can('kasa.kapat') ? (
+      ) : null}
+
+      {c && can('kasa.ac') ? (
+        reopening ? (
+          <View style={{ gap: Spacing.md }}>
+            <View style={{ gap: 6 }}>
+              <Text style={styles.darkLabel}>
+                Neden yeniden açıyorsunuz? <Text style={{ color: '#F5B971' }}>*</Text>
+              </Text>
+              <TextInput
+                value={reason}
+                onChangeText={(t) => {
+                  setReason(t);
+                  setError(null);
+                }}
+                placeholder="Örn. kapanıştan sonra gelen hastanın nakit ödemesi"
+                placeholderTextColor={Colors.inkMuted}
+                multiline
+                accessibilityLabel="Yeniden açma sebebi"
+                style={[styles.darkInput, { minHeight: 72, textAlignVertical: 'top' }]}
+              />
+            </View>
+            {error ? <Text style={styles.darkError}>{error}</Text> : null}
+            <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Vazgeç"
+                  variant="secondary"
+                  onPress={() => {
+                    setReopening(false);
+                    setReason('');
+                    setError(null);
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label={busy ? 'Açılıyor…' : 'Yeniden aç'}
+                  icon="lock-open-outline"
+                  onPress={reopen}
+                  disabled={busy || reason.trim().length === 0}
+                />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <Button
+            label="Kasayı yeniden aç"
+            icon="lock-open-outline"
+            variant="secondary"
+            onPress={() => setReopening(true)}
+          />
+        )
+      ) : null}
+
+      {!c && lastReopen ? (
+        <View style={styles.closed}>
+          <Ionicons name="lock-open-outline" size={18} color="#F5B971" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.closedText, styles.nums]}>
+              Yeniden açıldı{' '}
+              {new Date(lastReopen.at).toLocaleTimeString('tr-TR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}{' '}
+              · {lastReopen.byName ?? '—'}
+            </Text>
+            <Text style={styles.darkMuted}>{lastReopen.reason}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {closing.loading && !c ? null : c ? null : can('kasa.kapat') ? (
         <View style={{ gap: Spacing.md }}>
           <View style={{ gap: 6 }}>
             <Text style={styles.darkLabel}>Sayılan nakit</Text>

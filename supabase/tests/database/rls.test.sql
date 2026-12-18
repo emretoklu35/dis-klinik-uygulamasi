@@ -9,6 +9,11 @@ set search_path = public, extensions;
 
 select plan(39);
 
+-- Yerel veritabanında elle eklenen kayıtlar sayıyı değiştirebilir; beklenen değer veriden okunur
+create temp table t_beklenen as
+select (select count(*)::int from public.patients where clinic_id = 'c0000000-0000-4000-8000-000000000001') as hasta;
+grant select on t_beklenen to authenticated;
+
 -- Kısaltmalar ------------------------------------------------------------------
 -- Kullanıcılar: a..1 sahip+hekim, a..2 hekim, a..3 yönetici, a..4 resepsiyon
 -- Üyeler:       b..1            b..2       b..3          b..4
@@ -29,8 +34,8 @@ insert into public.patients (clinic_id, first_name, last_name, phone)
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000004","role":"authenticated"}';
 
-select results_eq('select count(*)::int from patients', array[6],
-  'Resepsiyon kendi kliniğinin 6 hastasını görür');
+select results_eq('select count(*)::int from patients', 'select hasta from t_beklenen',
+  'Resepsiyon kendi kliniğinin tüm hastalarını görür');
 select is((select has_allergy_alert from patients where id = 'e0000000-0000-4000-8000-000000000001'), true,
   'Resepsiyon alerji işaretini görür');
 select isnt_empty('select * from patient_medical',

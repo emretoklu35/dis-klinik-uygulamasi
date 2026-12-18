@@ -10,6 +10,11 @@ select plan(16);
 
 create temp table t_range as select current_date - 400 as d1, current_date as d2;
 grant select on t_range to authenticated;
+-- Seed tarihleri kurulum gününe göredir; Şule'nin ödeme günü veriden okunur
+create temp table t_sule as
+select min(paid_on) as gun from public.patient_payments
+ where patient_id = 'e0000000-0000-4000-8000-000000000006' and amount = 150000;
+grant select on t_sule to authenticated;
 
 set local role authenticated;
 
@@ -67,7 +72,7 @@ select throws_ok(
 -- ============================ SAHİP (Dr. A) ====================================
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
 select is(
-  (select sum(amount)::bigint from report_commission_items('c0000000-0000-4000-8000-000000000001', current_date - 3, current_date - 3, 'nakit')
+  (select sum(amount)::bigint from report_commission_items('c0000000-0000-4000-8000-000000000001', (select gun from t_sule), (select gun from t_sule), 'nakit')
    where patient_name = 'Şule Örnekoğlu'),
   150000::bigint, 'Nakit bazlı: ödeme, hastadaki tedavi payına göre hekime yazılır');
 select is(

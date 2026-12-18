@@ -10,11 +10,17 @@ set search_path = public, extensions;
 
 select plan(21);
 
+-- Yerel veritabanında elle eklenen kayıtlar sayıyı değiştirebilir; beklenen değer veriden okunur
+create temp table t_beklenen as
+select (select count(*)::int from public.patients where clinic_id = 'c0000000-0000-4000-8000-000000000001') as hasta;
+grant select on t_beklenen to authenticated;
+
 -- ============================ ASİSTAN: yükleme ===============================
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}';
 
-select results_eq('select count(*)::int from patients', array[6], 'Asistan hastaları bulabilir');
+select results_eq('select count(*)::int from patients', 'select hasta from t_beklenen',
+  'Asistan kliniğin tüm hastalarını bulabilir');
 select is((select has_allergy_alert from patients where id = 'e0000000-0000-4000-8000-000000000003'), true,
   'Asistan alerji işaretini görür (ör. lateks)');
 select isnt_empty('select * from patient_medical', 'Asistan sağlık ayrıntısını görür (alerji, ilaç)');

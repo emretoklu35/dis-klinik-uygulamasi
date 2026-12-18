@@ -9,6 +9,14 @@ set search_path = public, extensions;
 
 select plan(25);
 
+-- Hastanın gerçek borç/tahsilat toplamı (yerelde elle eklenen ödemeler sabit sayıyı bozmasın)
+create temp table t_bakiye as
+select coalesce((select sum(amount) from public.patient_charges
+                  where patient_id = 'e0000000-0000-4000-8000-000000000003' and cancelled_at is null), 0)::bigint as borc,
+       coalesce((select sum(amount) from public.patient_payments
+                  where patient_id = 'e0000000-0000-4000-8000-000000000003' and cancelled_at is null), 0)::bigint as odenen;
+grant select on t_bakiye to authenticated;
+
 -- Rol değiştirmeden önce bir tedavi kimliği al (resepsiyon tedavileri göremez)
 create temp table test_tedavi as select clinic_id, patient_id, id from public.treatments limit 1;
 grant select on test_tedavi to authenticated;
@@ -29,7 +37,7 @@ set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000004","r
 
 select results_eq(
   $$select total_charged, total_paid from patient_balances where patient_id = 'e0000000-0000-4000-8000-000000000003'$$,
-  $$values (1400000::bigint, 600000::bigint)$$, 'Resepsiyon hastanın borç/ödeme özetini görür');
+  $$select borc, odenen from t_bakiye$$, 'Resepsiyon hastanın borç/ödeme özetini görür');
 select lives_ok(
   $$insert into patient_payments (clinic_id, patient_id, amount, method, note) values
     ('c0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000003', 100000, 'nakit', 'test-odeme')$$,
@@ -100,7 +108,7 @@ select lives_ok(
   'Sahip tahsilatı sebebiyle iptal edebilir');
 select is(
   (select total_paid from patient_balances where patient_id = 'e0000000-0000-4000-8000-000000000003'),
-  600000::bigint, 'İptal edilen tahsilat bakiyeye katılmaz');
+  (select odenen from t_bakiye), 'İptal edilen tahsilat bakiyeye katılmaz');
 select throws_ok(
   $$update patient_payments set cancel_reason = 'değişti' where note = 'test-odeme'$$,
   '23514', null, 'İptal edilmiş kayıt değiştirilemez');

@@ -8,8 +8,7 @@ import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/pa
 import {
   institutionExpired,
   searchTariff,
-  toothCount,
-  unitLabels,
+  quoteTotal, unitLabels,
   usePatientPricer,
   type TariffItem,
 } from '@/features/pricing/pricing';
@@ -139,8 +138,7 @@ export function TreatmentForm({
     if (!q) return;
     const tItem = tdb ?? (q.tdbCode ? pricer.tariff?.byCode[q.tdbCode] : undefined);
     // TDB fiyatı diş başınadır; kliniğin kendi fiyatları bugünkü gibi girildiği tutarla kalır
-    const perTooth = !!tItem && tItem.unit === 'dis' && (q.source === 'kurum-tdb' || q.source === 'tdb');
-    const n = perTooth ? toothCount(teethText) : 1;
+    const { perTooth, count: n } = quoteTotal(q, pricer.tariff, teethText);
     const base =
       q.source === 'kurum-tdb' && tItem
         ? `TDB ${tItem.code} · ${formatTL(tItem.amount)}`
@@ -204,6 +202,7 @@ export function TreatmentForm({
     ? undefined
     : matchPrice(procedure || (kind ? treatmentKindLabels[kind] : ''), prices);
   const suggestionQuote = suggestion ? pricer.quote(suggestion, undefined, useInstitution) : null;
+  const suggestionTotal = suggestionQuote ? quoteTotal(suggestionQuote, pricer.tariff, tooth) : null;
   const [note, setNote] = useState(t?.note ?? '');
   const [errors, setErrors] = useState<
     Partial<Record<'date' | 'kind' | 'tooth' | 'amount' | 'form', string>>
@@ -407,10 +406,13 @@ export function TreatmentForm({
             <Pressable
               onPress={() => choosePrice(suggestion)}
               accessibilityRole="button"
-              accessibilityLabel={`${formatTL(suggestionQuote.amount)} ücreti uygula`}
+              accessibilityLabel={`${formatTL(suggestionTotal!.total)} ücreti uygula`}
               style={({ pressed }) => [styles.suggest, pressed && { opacity: 0.7 }]}>
               <Text style={styles.suggestText}>
-                Ücret boş. Fiyat listesinde “{suggestion.name}”: {formatTL(suggestionQuote.amount)}
+                Ücret boş. Fiyat listesinde “{suggestion.name}”: {formatTL(suggestionTotal!.total)}
+                {suggestionTotal!.perTooth && suggestionTotal!.count > 1
+                  ? ` (${formatTL(suggestionQuote.amount)} × ${suggestionTotal!.count} diş)`
+                  : ''}
                 {suggestionQuote.institutionId && institution ? ` (${institution.name})` : ''}
               </Text>
               <Text style={styles.link}>Uygula</Text>

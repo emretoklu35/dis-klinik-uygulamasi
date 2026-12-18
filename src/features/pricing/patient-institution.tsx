@@ -59,6 +59,16 @@ export function PatientInstitutionSection({
     setOpen(true);
   };
 
+  // Poliçe bilgisi kuruma aittir: başka kurum seçilince boşalır, eskisine dönülünce geri gelir
+  const pick = (id: string | null) => {
+    setChoice(id);
+    const same = id === (patient.institution.id ?? null);
+    setPolicyNo(same ? (patient.institution.policyNo ?? '') : '');
+    setEndsText(
+      same && patient.institution.policyEndsOn ? formatDateInput(patient.institution.policyEndsOn) : '',
+    );
+  };
+
   const save = async () => {
     const policyEndsOn = endsText.trim() ? parseDateInput(endsText) : undefined;
     if (choice && policyEndsOn === null) {
@@ -130,7 +140,7 @@ export function PatientInstitutionSection({
             label="Yok"
             sublabel="Klinik fiyatları"
             selected={choice === null}
-            onPress={() => setChoice(null)}
+            onPress={() => pick(null)}
           />
           {active.map((i) => (
             <SheetOption
@@ -138,7 +148,7 @@ export function PatientInstitutionSection({
               label={i.name}
               sublabel={`${describeInstitution(i)}${institutionExpired(i, today) ? ' · anlaşmanın süresi doldu' : ''}`}
               selected={choice === i.id}
-              onPress={() => setChoice(i.id)}
+              onPress={() => pick(i.id)}
             />
           ))}
           {active.length === 0 ? (

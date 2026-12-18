@@ -20,7 +20,8 @@ select
   (select id from public.patient_notes
     where patient_id = 'e0000000-0000-4000-8000-000000000003' and template = 'muayene') as dr_a_note,
   (select id from public.patient_notes
-    where patient_id = 'e0000000-0000-4000-8000-000000000002' and kind = 'klinik') as dr_b_old_note;
+    where patient_id = 'e0000000-0000-4000-8000-000000000002' and kind = 'klinik'
+    order by created_at limit 1) as dr_b_old_note;
 grant select on t_ids to authenticated;
 
 -- ============================ RESEPSİYON =====================================
@@ -117,6 +118,8 @@ select throws_ok(
 select is_empty($$select 1 from note_phrases$$, 'Hekim başkasının favori cümlelerini göremez');
 
 -- Seans kapatma
+-- Yeni işlemin borcu işlem sonunda çalışan tetikleyiciyle yazılır; testte hemen çalışsın
+set constraints all immediate;
 select lives_ok(
   format($$select close_visit(%L, %L::jsonb)$$,
     (select appointment_id from t_ids),

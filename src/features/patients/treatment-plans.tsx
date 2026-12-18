@@ -40,7 +40,7 @@ import {
 } from '@/features/costs/plan-costs';
 import { Odontogram } from '@/features/notes/odontogram';
 import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
-import { usePatientPricer, type PriceQuote } from '@/features/pricing/pricing';
+import { quoteTotal, usePatientPricer, type PriceQuote, type Tariff } from '@/features/pricing/pricing';
 import { parseTeeth, type ToothState } from '@/features/notes/teeth';
 import type { Radiograph } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
@@ -785,6 +785,7 @@ export function TreatmentPlansTab({
               items={fillable}
               prices={prices}
               quote={pricer.quote}
+              tariff={pricer.tariff}
               onCancel={() => setFilling(false)}
               onDone={() => {
                 setFilling(false);
@@ -865,12 +866,14 @@ function FillPricesForm({
   items,
   prices,
   quote,
+  tariff,
   onCancel,
   onDone,
 }: {
   items: Treatment[];
   prices: PriceItem[];
   quote: (item: PriceItem) => PriceQuote | null;
+  tariff: Tariff | null | undefined;
   onCancel: () => void;
   onDone: () => void;
 }) {
@@ -878,7 +881,8 @@ function FillPricesForm({
   const rows = items.map((t) => {
     const item = matchPrice(t.procedure, prices);
     const q = item ? quote(item) : null;
-    return { t, item, q, match: item && q ? { id: item.id, name: item.name, amount: q.amount } : undefined };
+    const amount = q ? quoteTotal(q, tariff, t.tooth).total : 0;
+    return { t, item, q, match: item && q ? { id: item.id, name: item.name, amount } : undefined };
   });
   const [picked, setPicked] = useState(
     () => new Set(rows.filter((r) => r.match).map((r) => r.t.id)),

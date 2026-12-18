@@ -153,6 +153,22 @@ export function toothCount(tooth?: string) {
   return Math.max(1, n);
 }
 
+/**
+ * Fiyat diş başına mı: TDB'den geldi ve kalemin birimi diş. Kliniğin kendi fiyatları
+ * girildiği tutarla kalır. Veritabanındaki private.institution_price ile aynı kural.
+ */
+export function isPerTooth(q: PriceQuote, tariff?: Tariff | null) {
+  if (q.source !== 'kurum-tdb' && q.source !== 'tdb') return false;
+  return !!q.tdbCode && tariff?.byCode[q.tdbCode]?.unit === 'dis';
+}
+
+/** İşlemin toplam ücreti: diş başına fiyatta diş sayısıyla çarpılır */
+export function quoteTotal(q: PriceQuote, tariff: Tariff | null | undefined, tooth?: string) {
+  const perTooth = isPerTooth(q, tariff);
+  const count = perTooth ? toothCount(tooth) : 1;
+  return { total: q.amount * count, perTooth, count };
+}
+
 export function searchTariff(items: TariffItem[], query: string, section?: number) {
   const q = normalizeForSearch(query.trim());
   return items.filter(

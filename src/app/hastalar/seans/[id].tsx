@@ -43,7 +43,7 @@ import { parseTeeth } from '@/features/notes/teeth';
 import { NOTE_TEMPLATES } from '@/features/notes/templates';
 import { healthRepository, isMajorKind, useHealthSummary } from '@/features/patients/health';
 import { usePatient, useTreatmentPlans } from '@/features/patients/hooks';
-import { usePatientPricer } from '@/features/pricing/pricing';
+import { quoteTotal, toothCount, usePatientPricer } from '@/features/pricing/pricing';
 import type { Treatment } from '@/features/patients/types';
 import { fullName, normalizeForSearch, treatmentStatusLabels } from '@/features/patients/utils';
 import {
@@ -62,8 +62,14 @@ type Extra = {
   procedure: string;
   tooth: string;
   priceItemId?: string;
-  amount?: number;
+  /** Birim fiyat; diş başına TDB fiyatında girilen diş sayısıyla çarpılır (extraAmount) */
+  unit?: number;
+  perTooth?: boolean;
+  institutionId?: string;
+  tdbCode?: string;
 };
+const extraAmount = (e: Extra) =>
+  e.unit === undefined ? undefined : e.unit * (e.perTooth ? toothCount(e.tooth) : 1);
 type Usage = { itemId: string; quantity: number; lotNo?: string };
 
 /** Son kullanma tarihi en yakın, süresi geçmemiş parti (önce o kullanılır) */
@@ -160,12 +166,24 @@ export default function CloseVisitScreen() {
    */
   const priceFor = (t: Treatment) =>
     t.amount != null
-      ? { id: undefined, name: t.procedure, amount: t.amount, fromPlan: true }
+      ? {
+          id: undefined,
+          name: t.procedure,
+          amount: t.amount,
+          institutionId: undefined as string | undefined,
+          fromPlan: true,
+        }
       : (() => {
           const m = matchPrice(t.procedure, prices);
           const q = m ? pricer.quote(m) : null;
           return m && q
-            ? { id: m.id as string | undefined, name: m.name, amount: q.amount, fromPlan: false }
+            ? {
+                id: m.id as string | undefined,
+                name: m.name,
+                amount: quoteTotal(q, pricer.tariff, t.tooth).total,
+                institutionId: q.institutionId,
+                fromPlan: false,
+              }
             : undefined;
         })();
   // Varsayılan: randevudaki işlemle aynı adlı açık tedavi işaretli gelir
@@ -219,7 +237,7 @@ export default function CloseVisitScreen() {
   const remaining = open.filter((t) => !selected.has(t.id));
   const total =
     charges.reduce((s, c) => s + c.price!.amount, 0) +
-    extras.reduce((s, e) => s + (e.amount ?? 0), 0);
+    extras.reduce((s, e) => s + (extraAmount(e) ?? 0), 0);
   const closed = isVisitClosed(notes, appt.id);
 
   const stockMatches = stockQuery.trim()
@@ -253,7 +271,17 @@ export default function CloseVisitScreen() {
         procedure,
         tooth: '',
         priceItemId: price?.id,
-        amount: price ? (pricer.quote(price)?.amount ?? price.amount) : undefined,
+        ...(() => {
+          const q = price ? pricer.quote(price) : null;
+          if (!price) return {};
+          if (!q) return { unit: price.amount };
+          return {
+            unit: q.amount,
+            perTooth: quoteTotal(q, pricer.tariff).perTooth,
+            institutionId: q.institutionId,
+            tdbCode: q.tdbCode,
+          };
+        })(),
       },
     ]);
     if (!price) setFreeText('');
@@ -297,7 +325,9 @@ export default function CloseVisitScreen() {
           procedure: e.procedure,
           tooth: e.tooth.trim() || undefined,
           priceItemId: e.priceItemId,
-          amount: can('odeme.yaz') ? e.amount : undefined,
+          amount: can('odeme.yaz') ? extraAmount(e) : undefined,
+          institutionId: e.institutionId,
+          tdbCode: e.tdbCode,
         })),
         charges: charges.map((c) => ({
           treatmentId: c.t.id,
@@ -305,6 +335,7 @@ export default function CloseVisitScreen() {
           description: c.price!.name,
           tooth: c.t.tooth,
           amount: c.price!.amount,
+          institutionId: c.price!.institutionId,
         })),
         stock: usage,
         note: { body, teeth, important },
@@ -521,8 +552,8 @@ export default function CloseVisitScreen() {
           <View key={e.key} style={styles.extraRow}>
             <Text style={[styles.itemTitle, { flex: 1 }]}>
               {e.procedure}
-              {e.amount !== undefined && can('odeme.yaz') ? (
-                <Text style={styles.muted}> · {formatTL(e.amount)}</Text>
+              {e.unit !== undefined && can('odeme.yaz') ? (
+                <Text style={styles.muted}> · {formatTL(extraAmount(e)!)}</Text>
               ) : null}
             </Text>
             <TextInput
@@ -858,7 +889,7 @@ export default function CloseVisitScreen() {
       <Card title="Özet">
         <Text style={styles.summary}>
           {doneList.length + extras.length} işlem
-          {charges.length + extras.filter((e) => e.amount !== undefined).length > 0 &&
+          {charges.length + extras.filter((e) => e.unit !== undefined).length > 0 &&
           can('odeme.yaz')
             ? ` · hesaba ${formatTL(total)}`
             : ''}

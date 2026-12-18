@@ -132,28 +132,45 @@ as $$
            else round(p_amount * (100 - p_discount) / 100.0)::integer
          end;
 $$;
+revoke execute on function public.institution_rule(integer, numeric, integer) from public, anon;
 grant execute on function public.institution_rule(integer, numeric, integer) to authenticated;
 
--- Kurumlu hastanın bir işleminin fiyatı. TDB kodu yoksa (ya da kurum klinik fiyatına
--- bağlıysa) klinik fiyat kalemi esas alınır. Hiçbiri yoksa null.
+-- Diş sayısı ("36, 37" → 2); diş yoksa 1. İstemcideki toothCount ile aynı.
+create function private.tooth_count(p_tooth text)
+returns integer
+language sql immutable set search_path = ''
+as $$
+  select greatest(1, (select count(*)::integer
+                        from regexp_split_to_table(coalesce(p_tooth, ''), '[,[:space:]]+') x
+                       where x <> ''));
+$$;
+
+-- Kurumlu hastanın bir işleminin birim fiyatı. TDB kodu yoksa (ya da kurum klinik fiyatına
+-- bağlıysa) klinik fiyat kalemi esas alınır. Hiçbiri yoksa satır dönmez.
+-- per_tooth: fiyat TDB'den geldi ve kalemin birimi diş; tutar diş sayısıyla çarpılır
+-- (kliniğin kendi fiyatları girildiği tutarla kalır).
 create function private.institution_price(
   p_inst public.institutions, p_item uuid, p_tdb_code text, p_on date)
-returns table (amount integer, tdb_code text)
+returns table (amount integer, tdb_code text, per_tooth boolean)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
-  v_code text := p_tdb_code;
+  v_code text;
   v_tdb integer;
+  v_unit text;
   v_list integer;
+  v_item_code text;
 begin
-  select i.amount, coalesce(v_code, i.tdb_code) into v_list, v_code
+  select i.amount, i.tdb_code into v_list, v_item_code
     from public.price_list_items i
    where i.id = p_item and i.clinic_id = p_inst.clinic_id and i.active;
+  v_code := coalesce(p_tdb_code, v_item_code);
   if p_inst.base = 'tdb' and v_code is not null then
-    select ti.amount into v_tdb from public.tariff_items ti
+    select ti.amount, ti.unit into v_tdb, v_unit from public.tariff_items ti
      where ti.tariff_id = public.current_tariff('TDB', p_on) and ti.code = v_code;
     if v_tdb is not null then
-      return query select public.institution_rule(v_tdb, p_inst.discount_pct, p_inst.round_to), v_code;
+      return query select public.institution_rule(v_tdb, p_inst.discount_pct, p_inst.round_to),
+                          v_code, v_unit = 'dis';
       return;
     end if;
   end if;
@@ -161,10 +178,10 @@ begin
     return;
   end if;
   if p_inst.base = 'klinik' then
-    return query select public.institution_rule(v_list, p_inst.discount_pct, p_inst.round_to), v_code;
+    return query select public.institution_rule(v_list, p_inst.discount_pct, p_inst.round_to), v_code, false;
   else
     -- TDB karşılığı olmayan işlem: klinik fiyatı indirimsiz
-    return query select v_list, null::text;
+    return query select v_list, null::text, false;
   end if;
 end;
 $$;
@@ -197,7 +214,7 @@ begin
   end if;
 
   for r in
-    select t.id, t.amount, t.price_item_id, t.tdb_code
+    select t.id, t.amount, t.price_item_id, t.tdb_code, t.tooth
       from public.treatments t
       join public.treatment_plans p on p.id = t.plan_id
      where t.patient_id = p_patient
@@ -209,7 +226,8 @@ begin
     v_amount := null;
     v_code := r.tdb_code;
     if v_inst.id is not null then
-      select x.amount, x.tdb_code into v_amount, v_code
+      select x.amount * case when x.per_tooth then private.tooth_count(r.tooth) else 1 end, x.tdb_code
+        into v_amount, v_code
         from private.institution_price(v_inst, r.price_item_id, r.tdb_code, current_date) x;
     else
       select i.amount into v_amount from public.price_list_items i
@@ -292,3 +310,163 @@ begin
   return v_new;
 end;
 $$;
+
+-- Seans kapatma, "Bugün yapılan başka işlem":
+--  - Ücretin kaynağı (fiyat kalemi, kurum, TDB kodu) ve ücretin kendisi işleme yazılır.
+--    Önceden ücret yalnızca borçta kalıyor, işlem proformada ücretsiz görünüyordu.
+--  - Borcu artık tamamlanma tetikleyicisi yazar. Önceden close_visit de yazıyordu; tetikleyici
+--    hemen çalışsaydı aynı işleme iki borç düşerdi.
+--  - Plandaki ücretsiz işleme seansta yazılan borç (charges): kurum fiyatıysa
+--    "Anlaşmalı kurum fiyatı" notu düşülür (liste fiyatı ≠ tutar ise not zorunlu).
+-- Gerisi aynıdır.
+CREATE OR REPLACE FUNCTION public.close_visit(p_appointment uuid, p jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_appt     public.appointments%rowtype;
+  v_day      date;
+  v_tid      uuid;
+  v_note_id  uuid;
+  v_item     jsonb;
+  v_teeth    smallint[];
+  v_summary  jsonb := '{"treatments": [], "stock": []}'::jsonb;
+  v_name     text;
+  v_unit     text;
+  v_body     text;
+begin
+  select * into v_appt from public.appointments where id = p_appointment;
+  if not found then
+    raise exception 'Randevu bulunamadı.' using errcode = 'P0002';
+  end if;
+  if not private.has_permission(v_appt.clinic_id, 'seans.kapat') then
+    raise exception 'Seansı yalnızca hekim kapatabilir.' using errcode = '42501';
+  end if;
+  if v_appt.status in ('iptal', 'gelmedi') then
+    raise exception 'İptal edilmiş ya da gelinmemiş randevunun seansı kapatılamaz.' using errcode = '23514';
+  end if;
+  if exists (select 1 from public.patient_notes n
+             where n.appointment_id = v_appt.id and n.template = 'seans' and n.parent_id is null) then
+    raise exception 'Bu seans zaten kapatılmış.' using errcode = '23514';
+  end if;
+
+  select (v_appt.starts_at at time zone c.timezone)::date into v_day
+    from public.clinics c where c.id = v_appt.clinic_id;
+
+  -- 1) Plandaki tedaviler tamamlandı
+  for v_tid in select (jsonb_array_elements_text(coalesce(p -> 'done_treatment_ids', '[]')))::uuid loop
+    -- Tamamlanma tarihi seans günüdür
+    update public.treatments set status = 'tamamlandi', performed_on = v_day
+     where id = v_tid and patient_id = v_appt.patient_id
+     returning procedure, tooth into v_name, v_unit;
+    if not found then
+      raise exception 'Tedavi bulunamadı.' using errcode = '23514';
+    end if;
+    v_summary := jsonb_set(v_summary, '{treatments}', (v_summary -> 'treatments') ||
+                 jsonb_build_object('procedure', v_name, 'tooth', v_unit));
+  end loop;
+
+  -- 2) Bugün yapılan yeni tedaviler (+ ücret)
+  for v_item in select * from jsonb_array_elements(coalesce(p -> 'new_treatments', '[]')) loop
+    insert into public.treatments (clinic_id, patient_id, doctor_member_id, performed_on, procedure, tooth, status,
+                                   amount, price_item_id, institution_id, tdb_code)
+    values (v_appt.clinic_id, v_appt.patient_id, v_appt.doctor_member_id, v_day,
+            trim(v_item ->> 'procedure'), nullif(trim(coalesce(v_item ->> 'tooth', '')), ''), 'tamamlandi',
+            nullif(v_item ->> 'amount', '')::integer,
+            nullif(v_item ->> 'price_item_id', '')::uuid,
+            nullif(v_item ->> 'institution_id', '')::uuid,
+            nullif(v_item ->> 'tdb_code', ''))
+    returning id into v_tid;
+    v_summary := jsonb_set(v_summary, '{treatments}', (v_summary -> 'treatments') ||
+                 jsonb_build_object('procedure', trim(v_item ->> 'procedure'), 'tooth', v_item ->> 'tooth'));
+    -- Borç, işlemin ücretinden tamamlanma tetikleyicisiyle yazılır (tek yerden)
+  end loop;
+
+  -- 3) Plandaki tedavilerin ücretleri
+  for v_item in select * from jsonb_array_elements(coalesce(p -> 'charges', '[]')) loop
+    insert into public.patient_charges (clinic_id, patient_id, price_item_id, treatment_id, description, tooth, amount,
+                                        adjust_note)
+    values (v_appt.clinic_id, v_appt.patient_id, (v_item ->> 'price_item_id')::uuid,
+            (v_item ->> 'treatment_id')::uuid, trim(v_item ->> 'description'),
+            nullif(trim(coalesce(v_item ->> 'tooth', '')), ''), (v_item ->> 'amount')::integer,
+            case when nullif(v_item ->> 'institution_id', '') is not null then 'Anlaşmalı kurum fiyatı' end);
+  end loop;
+
+  -- 4) Kullanılan malzemeler (hasta ve seansla birlikte)
+  for v_item in select * from jsonb_array_elements(coalesce(p -> 'stock', '[]')) loop
+    if coalesce((v_item ->> 'quantity')::integer, 0) <= 0 then
+      raise exception 'Kullanılan miktar sıfırdan büyük olmalı.' using errcode = '23514';
+    end if;
+    insert into public.stock_movements (clinic_id, item_id, kind, quantity, lot_no, patient_id, appointment_id)
+    values (v_appt.clinic_id, (v_item ->> 'item_id')::uuid, 'kullanim', -(v_item ->> 'quantity')::integer,
+            v_item ->> 'lot_no', v_appt.patient_id, v_appt.id);
+    select name, unit into v_name, v_unit from public.stock_items where id = (v_item ->> 'item_id')::uuid;
+    v_summary := jsonb_set(v_summary, '{stock}', (v_summary -> 'stock') ||
+                 jsonb_build_object('name', v_name, 'quantity', (v_item ->> 'quantity')::integer,
+                                    'unit', v_unit, 'lot_no', v_item ->> 'lot_no'));
+  end loop;
+
+  -- 5) Seans notu (klinik)
+  select coalesce(array_agg(x::smallint), '{}') into v_teeth
+    from jsonb_array_elements_text(coalesce(p -> 'note' -> 'teeth', '[]')) x;
+  v_body := nullif(trim(coalesce(p -> 'note' ->> 'body', '')), '');
+  if v_body is null then
+    v_body := 'Seans tamamlandı.';
+  end if;
+  if p -> 'follow_up' is not null and jsonb_typeof(p -> 'follow_up') = 'object' then
+    v_summary := v_summary || jsonb_build_object('follow_up', (p -> 'follow_up') - 'task_title');
+  end if;
+  insert into public.patient_notes (clinic_id, patient_id, kind, body, teeth, important, template, data, appointment_id)
+  values (v_appt.clinic_id, v_appt.patient_id, 'klinik', v_body, v_teeth,
+          coalesce((p -> 'note' ->> 'important')::boolean, false), 'seans', v_summary, v_appt.id)
+  returning id into v_note_id;
+
+  -- 6) Takip görevi
+  if p -> 'follow_up' is not null and jsonb_typeof(p -> 'follow_up') = 'object'
+     and length(trim(coalesce(p -> 'follow_up' ->> 'title', ''))) > 0 then
+    insert into public.tasks (clinic_id, title, due_date, priority)
+    -- Görev başlığında hasta adı olabilir (görev listesinde kimin için olduğu görünsün)
+    values (v_appt.clinic_id, trim(coalesce(p -> 'follow_up' ->> 'task_title', p -> 'follow_up' ->> 'title')),
+            nullif(p -> 'follow_up' ->> 'due_date', '')::date, 'normal');
+  end if;
+
+  -- 7) Randevu tamamlandı
+  update public.appointments set status = 'tamamlandi' where id = v_appt.id;
+
+  return v_note_id;
+end;
+$function$;
+
+-- Tamamlanan işlemin borcu: kurum fiyatıysa notu "Anlaşmalı kurum fiyatı" olur. Gerisi aynıdır.
+CREATE OR REPLACE FUNCTION private.treatments_charge_on_completion()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_t public.treatments%rowtype;
+  v_item uuid;
+begin
+  select * into v_t from public.treatments where id = new.id;
+  if v_t.status <> 'tamamlandi' or v_t.amount is null then
+    return null;
+  end if;
+  if exists (select 1 from public.patient_charges c
+              where c.treatment_id = v_t.id and c.cancelled_at is null) then
+    return null;
+  end if;
+  -- Fiyat kalemi kullanımdan kaldırıldıysa borç kalemsiz girilir
+  select i.id into v_item from public.price_list_items i
+   where i.id = v_t.price_item_id and i.clinic_id = v_t.clinic_id and i.active;
+  insert into public.patient_charges
+    (clinic_id, patient_id, price_item_id, treatment_id, description, tooth, amount, adjust_note)
+  values
+    (v_t.clinic_id, v_t.patient_id, v_item, v_t.id, v_t.procedure, v_t.tooth, v_t.amount,
+     case when v_item is not null then
+       case when v_t.institution_id is not null then 'Anlaşmalı kurum fiyatı' else 'Tedavi planındaki ücret' end
+     end);
+  return null;
+end;
+$function$;

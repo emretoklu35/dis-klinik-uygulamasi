@@ -146,7 +146,8 @@ export default function CloseVisitScreen() {
   if (!appt) return null;
 
   // Yalnızca uygulanan plandaki açık işlemler (alternatif planlar seansta görünmez)
-  const activePlanId = plans.find((p) => p.isActive)?.id;
+  const activePlan = plans.find((p) => p.isActive);
+  const activePlanId = activePlan?.id;
   const open: Treatment[] = (patient.treatments ?? []).filter(
     (t) => t.status !== 'tamamlandi' && (!activePlanId || t.planId === activePlanId),
   );
@@ -561,6 +562,16 @@ export default function CloseVisitScreen() {
           />
           <Button label="Ekle" icon="add" variant="secondary" onPress={() => addExtra()} />
         </View>
+        {extras.length > 0 && activePlan?.lockedAt ? (
+          <View style={styles.lockNote}>
+            <Ionicons name="lock-closed-outline" size={16} color={Colors.warning} />
+            <Text style={[styles.sub, { flex: 1 }]}>
+              &quot;{activePlan.title}&quot; hastaya imzalatıldı, değişmez. Bu işlemler hastanın
+              &quot;Ek işlemler&quot; planına yazılır; ücretli olanlar için hastadan ayrıca onay
+              alın.
+            </Text>
+          </View>
+        ) : null}
       </Card>
 
       {/* 2. Kullanılan malzemeler */}
@@ -913,6 +924,14 @@ const styles = StyleSheet.create({
   chargeNote: { fontSize: 12, color: Colors.textMuted, marginLeft: 36 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   extraRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  lockNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.warningSoft,
+  },
   toothInput: {
     width: 72,
     minHeight: 40,

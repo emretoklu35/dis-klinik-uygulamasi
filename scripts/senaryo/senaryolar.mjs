@@ -426,6 +426,31 @@ await step(
   'err',
 );
 
+await step('Dr. B imzalı planı uygulanan plan yapar', () =>
+  U.hekim.rpc('set_active_treatment_plan', { p_plan: PL }),
+);
+await step('Dr. B imzalı plan varken seansı ek işlemle kapatır', () =>
+  U.hekim.rpc('close_visit', {
+    p_appointment: sql(
+      `select id from appointments where patient_id='${P1}' and doctor_member_id='${M.B}' and status <> 'iptal' order by starts_at limit 1`,
+    ),
+    p: {
+      note: { body: 'ZZ Senaryo seans', teeth: [] },
+      new_treatments: [{ procedure: 'ZZ Periapikal röntgen', tooth: '36' }],
+    },
+  }),
+);
+await step(
+  'Ek işlem imzalı plana değil "Ek işlemler" planına yazılır',
+  async () => ({}),
+  () => {
+    const v = sql(
+      `select p.title || '|' || (p.locked_at is null) || '|' || (select title from treatment_plans where patient_id='${P1}' and is_active) from treatments t join treatment_plans p on p.id = t.plan_id where t.procedure = 'ZZ Periapikal röntgen'`,
+    );
+    return v === 'Ek işlemler|true|ZZ Senaryo planı' ? true : v || 'işlem yok';
+  },
+);
+
 await step('Dr. B dolguyu tamamlar', () =>
   U.hekim.from('treatments').update({ status: 'tamamlandi' }).eq('id', T1).select('id').single(),
 );

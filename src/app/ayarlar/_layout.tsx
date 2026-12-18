@@ -19,6 +19,8 @@ export default function SettingsLayout() {
       }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Ayarlar' }} />
       <Stack.Screen name="fiyatlar" options={{ title: 'Fiyat listesi' }} />
+      <Stack.Screen name="kurumlar" options={{ title: 'Anlaşmalı Kurumlar' }} />
+      <Stack.Screen name="tdb" options={{ title: 'TDB Tarifesi' }} />
       <Stack.Screen name="mesai-ekrani" options={{ title: 'Mesai Ekranı' }} />
       <Stack.Screen name="prim-oranlari" options={{ title: 'Prim Oranları' }} />
       <Stack.Screen name="klinik" options={{ title: 'Klinik Bilgileri' }} />

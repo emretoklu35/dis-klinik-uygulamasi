@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BottomSheet, SheetOption } from '@/components/bottom-sheet';
 import { Badge, Button, Card, CenteredMessage, Divider, Screen, TextField } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import {
@@ -10,6 +11,12 @@ import {
   type PriceItem,
 } from '@/features/payments/payments';
 import { formatDateTime } from '@/features/patients/utils';
+import {
+  pricingRepository,
+  searchTariff,
+  useTariff,
+  type Tariff,
+} from '@/features/pricing/pricing';
 import { useClinicSession } from '@/features/session/session-context';
 import { formatTL, kurusToInput, parseTL } from '@/lib/money';
 import { useFocusLoad } from '@/lib/use-focus-load';
@@ -17,13 +24,18 @@ import { useFocusLoad } from '@/lib/use-focus-load';
 /** Kalem ayrıntısı: fiyat değiştir (not ile), kullanımdan kaldır/geri al, değişiklik geçmişi. */
 function ItemEditor({
   item,
+  tariff,
   onChanged,
   onClose,
 }: {
   item: PriceItem;
+  tariff: Tariff | null;
   onChanged: () => void;
   onClose: () => void;
 }) {
+  const [pickTdb, setPickTdb] = useState(false);
+  const [tdbQuery, setTdbQuery] = useState('');
+  const tdb = item.tdbCode ? tariff?.byCode[item.tdbCode] : undefined;
   const { clinic, can } = useClinicSession();
   const canWrite = can('fiyat.yaz');
   const [amountText, setAmountText] = useState(kurusToInput(item.amount));
@@ -112,6 +124,34 @@ function ItemEditor({
               />
             </View>
           </View>
+          <View style={styles.tdbBox}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.tdbTitle}>TDB karşılığı</Text>
+              <Text style={styles.muted}>
+                {tdb
+                  ? `${tdb.code} · ${tdb.name} · ${formatTL(tdb.amount)}`
+                  : item.tdbCode
+                    ? `${item.tdbCode} (güncel tarifede yok)`
+                    : 'Eşleştirilmedi. TDB\'ye bağlı kurumların hastalarında bu kalemin TDB fiyatı kullanılır.'}
+              </Text>
+            </View>
+            <View style={styles.tdbActions}>
+              {item.tdbCode ? (
+                <Button
+                  label="Kaldır"
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => void run(() => pricingRepository.setPriceItemTdbCode(item.id, null))}
+                />
+              ) : null}
+              <Button
+                label={item.tdbCode ? 'Değiştir' : 'TDB\'den seç'}
+                variant="secondary"
+                disabled={busy || !tariff}
+                onPress={() => setPickTdb(true)}
+              />
+            </View>
+          </View>
           <View style={styles.actions}>
             <Button
               label={item.active ? 'Kullanımdan kaldır' : 'Yeniden kullan'}
@@ -127,6 +167,36 @@ function ItemEditor({
         </>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {pickTdb && tariff ? (
+        <BottomSheet
+          title={`${item.name} · TDB karşılığı`}
+          onClose={() => setPickTdb(false)}
+          header={
+            <TextField
+              label="Ara"
+              value={tdbQuery}
+              onChangeText={setTdbQuery}
+              placeholder="İşlem adı veya kod (ör. 2-4)"
+              autoCorrect={false}
+            />
+          }>
+          {searchTariff(tariff.items, tdbQuery)
+            .slice(0, 60)
+            .map((t) => (
+              <SheetOption
+                key={t.code}
+                label={`${t.code} · ${t.name}`}
+                sublabel={formatTL(t.amount)}
+                selected={t.code === item.tdbCode}
+                onPress={() => {
+                  setPickTdb(false);
+                  setTdbQuery('');
+                  void run(() => pricingRepository.setPriceItemTdbCode(item.id, t.code));
+                }}
+              />
+            ))}
+        </BottomSheet>
+      ) : null}
       <Text style={styles.historyTitle}>Değişiklik geçmişi</Text>
       {history === null ? (
         <ActivityIndicator color={Colors.primary} />
@@ -202,7 +272,14 @@ function NewItem({ onDone }: { onDone: () => void }) {
 export default function PriceListScreen() {
   const { can } = useClinicSession();
   const { data, loading, error, reload } = usePriceList(can('odeme.oku'));
+  const { data: tariff } = useTariff(can('odeme.oku'));
   const [openId, setOpenId] = useState<string | null>(null);
+  const tdbOf = (item: PriceItem) => (item.tdbCode ? tariff?.byCode[item.tdbCode] : undefined);
+  // Bilgi amaçlı: engellemez, yalnızca bu ekranda görünür
+  const belowTdb = data.filter((i) => {
+    const t = tdbOf(i);
+    return i.active && t && i.amount < t.amount;
+  });
 
   if (!can('odeme.oku')) {
     return (
@@ -216,6 +293,15 @@ export default function PriceListScreen() {
 
   return (
     <Screen inStack>
+      {belowTdb.length > 0 ? (
+        <View style={styles.warnBox}>
+          <Text style={styles.warnText}>
+            Fiyat listesinden {belowTdb.length} işlem TDB tarifesinin altında:{' '}
+            {belowTdb.map((i) => i.name).join(', ')}. Bu yalnızca bilgi amaçlıdır; kayıtları
+            engellemez.
+          </Text>
+        </View>
+      ) : null}
       {can('fiyat.yaz') ? <NewItem onDone={reload} /> : null}
       <Card title="Fiyatlar">
         {error ? (
@@ -233,19 +319,33 @@ export default function PriceListScreen() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[styles.name, !item.active && styles.inactive]}>{item.name}</Text>
                   {item.nameEn ? <Text style={styles.muted}>EN: {item.nameEn}</Text> : null}
+                  {tdbOf(item) ? (
+                    <Text style={styles.muted}>
+                      TDB {item.tdbCode} · {formatTL(tdbOf(item)!.amount)}
+                    </Text>
+                  ) : null}
                   <Text style={styles.muted}>
                     {item.updatedByName
                       ? `Son değişiklik: ${item.updatedByName} · ${formatDateTime(item.updatedAt)}`
                       : 'Başlangıç fiyatı'}
                   </Text>
                 </View>
-                {!item.active ? <Badge label="Kullanımda değil" tone="muted" /> : null}
+                {!item.active ? (
+                  <Badge label="Kullanımda değil" tone="muted" />
+                ) : belowTdb.includes(item) ? (
+                  <Badge label="TDB altında" tone="warning" />
+                ) : null}
                 <Text style={[styles.amount, !item.active && styles.inactive]}>
                   {formatTL(item.amount)}
                 </Text>
               </Pressable>
               {openId === item.id ? (
-                <ItemEditor item={item} onChanged={reload} onClose={() => setOpenId(null)} />
+                <ItemEditor
+                  item={item}
+                  tariff={tariff}
+                  onChanged={reload}
+                  onClose={() => setOpenId(null)}
+                />
               ) : null}
             </Fragment>
           ))
@@ -273,4 +373,19 @@ const styles = StyleSheet.create({
   historyTitle: { fontSize: 13, fontWeight: '700', color: Colors.text, marginTop: Spacing.xs },
   historyText: { fontSize: 12, color: Colors.textSecondary },
   error: { fontSize: 13, color: Colors.danger },
+  tdbBox: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  tdbTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  tdbActions: { flexDirection: 'row', gap: Spacing.sm },
+  warnBox: { padding: Spacing.md, borderRadius: Radius.md, backgroundColor: Colors.warningSoft },
+  warnText: { fontSize: 13, color: Colors.warning, lineHeight: 18 },
 });

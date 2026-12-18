@@ -43,6 +43,7 @@ import { parseTeeth } from '@/features/notes/teeth';
 import { NOTE_TEMPLATES } from '@/features/notes/templates';
 import { healthRepository, isMajorKind, useHealthSummary } from '@/features/patients/health';
 import { usePatient, useTreatmentPlans } from '@/features/patients/hooks';
+import { usePatientPricer } from '@/features/pricing/pricing';
 import type { Treatment } from '@/features/patients/types';
 import { fullName, normalizeForSearch, treatmentStatusLabels } from '@/features/patients/utils';
 import {
@@ -80,6 +81,8 @@ export default function CloseVisitScreen() {
   const { data: plans } = useTreatmentPlans(appt?.patientId ?? undefined, can('tedavi.oku'));
   const { data: notes, loading: notesLoading } = usePatientNotes(appt?.patientId ?? undefined);
   const { data: prices } = usePriceList(can('odeme.yaz'));
+  // Kurumlu hastada liste fiyatı kurum kuralına göre hesaplanır
+  const pricer = usePatientPricer(patient?.institution.id, can('odeme.yaz'));
   const { data: account } = usePatientAccount(appt?.patientId ?? undefined);
   const { data: stock } = useStockItems(can('stok.kullanim'));
   const { data: health, reload: reloadHealth } = useHealthSummary(appt?.patientId ?? undefined);
@@ -160,8 +163,9 @@ export default function CloseVisitScreen() {
       ? { id: undefined, name: t.procedure, amount: t.amount, fromPlan: true }
       : (() => {
           const m = matchPrice(t.procedure, prices);
-          return m
-            ? { id: m.id as string | undefined, name: m.name, amount: m.amount, fromPlan: false }
+          const q = m ? pricer.quote(m) : null;
+          return m && q
+            ? { id: m.id as string | undefined, name: m.name, amount: q.amount, fromPlan: false }
             : undefined;
         })();
   // Varsayılan: randevudaki işlemle aynı adlı açık tedavi işaretli gelir
@@ -249,7 +253,7 @@ export default function CloseVisitScreen() {
         procedure,
         tooth: '',
         priceItemId: price?.id,
-        amount: price?.amount,
+        amount: price ? (pricer.quote(price)?.amount ?? price.amount) : undefined,
       },
     ]);
     if (!price) setFreeText('');

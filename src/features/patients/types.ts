@@ -34,6 +34,10 @@ export type Treatment = {
   /** İndirimden önceki liste fiyatı (amount'tan büyükse indirim var) */
   listAmount?: number;
   priceItemId?: string;
+  /** Ücret bir anlaşmalı kurumun fiyatıysa o kurum */
+  institutionId?: string;
+  /** Ücretin dayandığı TDB kodu (ör. "2-4"); proformada gösterilir */
+  tdbCode?: string;
 };
 
 /** Hastanın tedavi planı. Aynı anda yalnızca biri uygulanır. */
@@ -74,6 +78,8 @@ export type TreatmentInput = {
   planId?: string;
   amount?: number;
   priceItemId?: string;
+  institutionId?: string;
+  tdbCode?: string;
 };
 
 export type PatientMedical = {
@@ -110,6 +116,15 @@ export type Patient = {
   medical: PatientMedical | null;
   /** Yetki yoksa null. */
   treatments: Treatment[] | null;
+  /** Anlaşmalı kurum (yoksa id boş): tedavi fiyatı bu kuruma göre gelir */
+  institution: PatientInstitution;
+};
+
+export type PatientInstitution = {
+  id?: string;
+  policyNo?: string;
+  /** Poliçe / kart geçerlilik sonu (YYYY-AA-GG) */
+  policyEndsOn?: string;
 };
 
 /** İletişim izinleri ve form bilgileri (hasta.temel.yaz ile düzenlenir). */

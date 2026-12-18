@@ -1,5 +1,6 @@
 /**
- * Hasta kartı > Genel Bakış: KVKK onamı, iletişim izinleri, kontrol süresi ve kaynak.
+ * Hasta kartı > Genel Bakış: KVKK onamı, iletişim izinleri, kontrol süresi, kaynak ve
+ * anlaşmalı kurum.
  * Düzenleme yalnızca hasta.temel.yaz yetkisiyle; diğer roller salt okur.
  */
 
@@ -9,6 +10,7 @@ import { StyleSheet, Switch, Text, TextInput, View, type ViewStyle } from 'react
 
 import { Badge, Card, Chip, Divider } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { PatientInstitutionSection } from '@/features/pricing/patient-institution';
 import { useClinicSession } from '@/features/session/session-context';
 
 import { patientRepository } from './repository';
@@ -176,6 +178,9 @@ export function PrefsCard({
           {prefs.referralSource || 'Belirtilmemiş'}
         </Text>
       )}
+
+      <Divider />
+      <PatientInstitutionSection patient={patient} onSaved={onSaved} />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!canEdit ? <Text style={styles.hint}>Bu bilgileri düzenleme yetkiniz yok.</Text> : null}

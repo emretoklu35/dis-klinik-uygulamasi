@@ -108,7 +108,9 @@ export default function ProformaScreen() {
   const priced = opts.priced;
   const showUnit = priced && show.unit && !compact;
   const showList = priced && show.discount;
-  const nameOf = (t: (typeof planItems)[number]) => procedureName(t, opts.lang, translations);
+  // Kurum fiyatıyla yazılan işlemde TDB kodu da yazılır (sigorta kodla ister)
+  const nameOf = (t: (typeof planItems)[number]) =>
+    (t.institutionId && t.tdbCode ? `${t.tdbCode} · ` : '') + procedureName(t, opts.lang, translations);
   const rows = groupProformaRows(planItems, nameOf, tx.wholeMouth);
   // Geçerli onay: kilitten sonra atılmış imza (kilit açılıp plan değiştiyse eski imza geçersiz)
   const approval = approvals.find((a) => plan.lockedAt && a.signedAt >= plan.lockedAt);

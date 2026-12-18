@@ -49,7 +49,12 @@ export interface PatientRepository {
   ): Promise<void>;
   updateTreatment(id: string, input: TreatmentInput): Promise<void>;
   /** Yalnızca ücreti ve bağlı fiyat kalemini yazar (fiyat listesinden doldurma) */
-  setTreatmentPrice(id: string, amount: number, priceItemId: string): Promise<void>;
+  setTreatmentPrice(
+    id: string,
+    amount: number,
+    priceItemId: string,
+    source?: { institutionId?: string; tdbCode?: string },
+  ): Promise<void>;
   listPlans(patientId: string): Promise<TreatmentPlan[]>;
   /** Yeni plan; hastanın uygulanan planı yoksa bu plan uygulanır. Kimliğini döner. */
   createPlan(
@@ -150,7 +155,7 @@ class SupabasePatientRepository implements PatientRepository {
       await supabase
         .from('patients')
         .select(
-          'id, first_name, last_name, phone, email, birth_date, gender, admin_note, has_allergy_alert, created_at, sms_ok, whatsapp_ok, call_ok, kvkk_signed_at, recall_months, referral_source',
+          'id, first_name, last_name, phone, email, birth_date, gender, admin_note, has_allergy_alert, created_at, sms_ok, whatsapp_ok, call_ok, kvkk_signed_at, recall_months, referral_source, institution_id, policy_no, policy_ends_on',
         )
         .eq('clinic_id', clinicId)
         .eq('id', id)
@@ -176,7 +181,7 @@ class SupabasePatientRepository implements PatientRepository {
           ? supabase
               .from('treatments')
               .select(
-                'id, performed_on, procedure, kind, tooth, status, note, plan_id, amount, list_amount, price_item_id, doctor_member_id, clinic_members(display_name)',
+                'id, performed_on, procedure, kind, tooth, status, note, plan_id, amount, list_amount, price_item_id, institution_id, tdb_code, doctor_member_id, clinic_members(display_name)',
               )
               .eq('patient_id', id)
               .order('performed_on', { ascending: false })
@@ -215,6 +220,8 @@ class SupabasePatientRepository implements PatientRepository {
           amount: nn(r.amount),
           listAmount: nn(r.list_amount),
           priceItemId: nn(r.price_item_id),
+          institutionId: nn(r.institution_id),
+          tdbCode: nn(r.tdb_code),
         }));
     }
 
@@ -236,6 +243,11 @@ class SupabasePatientRepository implements PatientRepository {
         kvkkSignedAt: nn(p.kvkk_signed_at),
         recallMonths: p.recall_months,
         referralSource: nn(p.referral_source),
+      },
+      institution: {
+        id: nn(p.institution_id),
+        policyNo: nn(p.policy_no),
+        policyEndsOn: nn(p.policy_ends_on),
       },
       medical,
       treatments,
@@ -418,6 +430,8 @@ class SupabasePatientRepository implements PatientRepository {
           plan_id: input.planId as string,
           amount: input.amount ?? null,
           price_item_id: input.priceItemId ?? null,
+          institution_id: input.institutionId ?? null,
+          tdb_code: input.tdbCode ?? null,
         })
         .select('id')
         .single(),
@@ -425,11 +439,21 @@ class SupabasePatientRepository implements PatientRepository {
     );
   }
 
-  async setTreatmentPrice(id: string, amount: number, priceItemId: string) {
+  async setTreatmentPrice(
+    id: string,
+    amount: number,
+    priceItemId: string,
+    source: { institutionId?: string; tdbCode?: string } = {},
+  ) {
     unwrap(
       await supabase
         .from('treatments')
-        .update({ amount, price_item_id: priceItemId })
+        .update({
+          amount,
+          price_item_id: priceItemId,
+          institution_id: source.institutionId ?? null,
+          tdb_code: source.tdbCode ?? null,
+        })
         .eq('id', id)
         .select('id')
         .single(),
@@ -450,6 +474,8 @@ class SupabasePatientRepository implements PatientRepository {
           note: input.note ?? null,
           amount: input.amount ?? null,
           price_item_id: input.priceItemId ?? null,
+          institution_id: input.institutionId ?? null,
+          tdb_code: input.tdbCode ?? null,
         })
         .eq('id', id)
         .select('id')

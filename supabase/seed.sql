@@ -630,3 +630,25 @@ update public.treatments t
          where treatment_id is not null and cancelled_at is null
          group by treatment_id) c
  where c.treatment_id = t.id and t.amount is null;
+
+-- Anlaşmalı kurumlar ve TDB eşleştirmeleri (SAHTE kurum adları)
+update public.price_list_items set tdb_code = m.code
+  from (values ('f0000000-0000-4000-8000-000000000001'::uuid, '1-3'),
+               ('f0000000-0000-4000-8000-000000000002'::uuid, '6-1'),
+               ('f0000000-0000-4000-8000-000000000003'::uuid, '2-4'),
+               ('f0000000-0000-4000-8000-000000000004'::uuid, '2-27'),
+               ('f0000000-0000-4000-8000-000000000005'::uuid, '5-1'),
+               ('f0000000-0000-4000-8000-000000000006'::uuid, '1-18'),
+               ('f0000000-0000-4000-8000-000000000007'::uuid, '5-34'),
+               ('f0000000-0000-4000-8000-000000000008'::uuid, '4-51')) as m(id, code)
+ where price_list_items.id = m.id;
+
+insert into public.institutions (id, clinic_id, name, base, discount_pct, round_to, ends_on, note, created_by) values
+  ('9a000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'Örnek Sigorta',           'tdb',    15, 1000, '2026-12-31', 'Provizyon telefonla alınır.', null),
+  ('9a000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'Demo Kurum Sağlık',       'tdb',     0,    0, null,         null, null),
+  ('9a000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'Örnek Vakıf Çalışanları', 'klinik', 10,  500, null,         null, null);
+
+update public.patients set institution_id = '9a000000-0000-4000-8000-000000000001', policy_no = 'DEMO-0002', policy_ends_on = '2027-06-30'
+ where id = 'e0000000-0000-4000-8000-000000000002';
+update public.patients set institution_id = '9a000000-0000-4000-8000-000000000003'
+ where id = 'e0000000-0000-4000-8000-000000000004';

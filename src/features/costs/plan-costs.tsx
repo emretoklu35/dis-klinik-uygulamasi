@@ -6,7 +6,7 @@
  */
 
 import { Fragment, useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Chip, Divider, Segmented, TextField } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
@@ -295,6 +295,9 @@ export function ProfitPanel({ rows }: { rows: ProfitRow[] }) {
           Marj {pctText(margin)}
         </Text>
       </View>
+      {/* Dar ekranda tablo yana kaydırılır (beş sayı sütunu telefona sığmaz) */}
+      <ScrollView horizontal contentContainerStyle={styles.tableScroll}>
+        <View style={styles.table}>
       <View style={[styles.tr, styles.th]}>
         <Text style={[styles.thText, { flex: 2 }]}>İşlem</Text>
         <Text style={[styles.thText, styles.num]}>Gelir</Text>
@@ -340,6 +343,8 @@ export function ProfitPanel({ rows }: { rows: ProfitRow[] }) {
           {formatTL(profit)}
         </Text>
       </View>
+        </View>
+      </ScrollView>
       <Text style={styles.muted}>
         Gelir indirimli fiyattır. Malzeme, seansta tedaviye bağlanan malzemenin ortalama alış
         fiyatıdır; prim, hekimin tedavi bazlı oranıyla hesaplanır.
@@ -402,6 +407,8 @@ const styles = StyleSheet.create({
   thText: { fontSize: 11, fontFamily: Fonts.bodySemi, color: Colors.textMuted },
   td: { fontSize: 12, color: Colors.text },
   num: { width: 92, textAlign: 'right' },
+  tableScroll: { flexGrow: 1 },
+  table: { flex: 1, minWidth: 580 },
   totalRow: { borderTopWidth: 1, borderTopColor: Colors.border },
   total: { fontSize: 12, fontFamily: Fonts.bodyBold, color: Colors.text },
 });

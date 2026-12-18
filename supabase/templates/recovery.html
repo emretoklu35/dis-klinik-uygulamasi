@@ -5,15 +5,26 @@
       <tr>
         <td style="padding:28px">
           <p style="margin:0 0 4px;font-size:20px;font-weight:bold;color:#0B6E69">Dentumi</p>
+          {{ if .Data.welcome_clinic }}
+          <h1 style="margin:0 0 16px;font-size:18px">Hoş geldiniz!</h1>
+          <p style="margin:0 0 12px;font-size:15px;line-height:22px">
+            <strong>{{ .Data.welcome_clinic }}</strong> sizin için Dentumi'de açıldı.{{ if .Data.welcome_trial_days }} {{ .Data.welcome_trial_days }} günlük deneme süreniz başladı.{{ end }}{{ if .Data.welcome_sample }} Sistemi rahatça tanıyabilmeniz için içine örnek hastalar, randevular ve fiyatlar koyduk; dilediğiniz gibi değiştirip kendi kayıtlarınızı ekleyebilirsiniz.{{ end }}
+          </p>
+          <p style="margin:0 0 20px;font-size:15px;line-height:22px">
+            Başlamak için şifrenizi belirleyin: <a href="{{ .SiteURL }}" style="color:#0B6E69">{{ .SiteURL }}</a> adresini açın,
+            "Şifremi unuttum"a dokunun, e-posta adresinizi yazıp "Kodum var"ı seçin ve aşağıdaki kodu girin.
+          </p>
+          {{ else }}
           <h1 style="margin:0 0 16px;font-size:18px">Şifre kodunuz</h1>
           <p style="margin:0 0 20px;font-size:15px;line-height:22px">
             Şifrenizi belirlemek ya da yenilemek için uygulamada "Şifremi unuttum" ekranını açın,
             e-posta adresinizi yazıp "Kodum var"a dokunun ve aşağıdaki kodu girin. Hesabınız yeni
             açıldıysa (kliniğiniz açıldı ya da ekibe eklendiniz) şifrenizi bu şekilde belirlersiniz.
           </p>
+          {{ end }}
           <p style="margin:0 0 20px;padding:16px;border-radius:12px;background:#DDF1EE;text-align:center;font-size:30px;font-weight:bold;letter-spacing:8px;color:#0B5E5A">{{ .Token }}</p>
           <p style="margin:0;font-size:13px;line-height:20px;color:#56636F">
-            Kod 1 saat geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.
+            {{ if .Data.welcome_clinic }}Kod 1 saat geçerlidir. Süresi dolarsa aynı ekrandan yeni kod isteyebilirsiniz.{{ else }}Kod 1 saat geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.{{ end }}
           </p>
         </td>
       </tr>

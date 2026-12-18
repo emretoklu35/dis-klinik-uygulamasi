@@ -190,6 +190,8 @@ function ClinicRow({
 }) {
   const sub = c.subscription;
   const [stopping, setStopping] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -205,6 +207,24 @@ function ClinicRow({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'İşlem yapılamadı.');
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await platformRepository.remove(c.id, confirmName);
+      onChanged(
+        `${c.name} silindi` +
+          (r.accounts ? ` · ${r.accounts} hesap kapatıldı` : '') +
+          (r.files ? ` · ${r.files - r.fileErrors} dosya silindi` : '') +
+          (r.fileErrors ? ` (${r.fileErrors} dosya silinemedi)` : '') +
+          '.',
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Klinik silinemedi.');
       setBusy(false);
     }
   };
@@ -242,7 +262,41 @@ function ClinicRow({
         </Text>
       ) : null}
 
-      {stopping ? (
+      {deleting ? (
+        <View style={styles.danger}>
+          <Text style={[styles.label, { color: Colors.danger }]}>Kliniği kalıcı olarak sil</Text>
+          <Text style={styles.muted}>
+            Hastalar, randevular, ödemeler, röntgen ve belgeler dahil tüm kayıtlar silinir; yalnızca bu
+            klinikte olan kullanıcı hesapları da kapatılır. Bu işlem geri alınamaz. Onaylamak için
+            kliniğin adını aynen yazın: {c.name}
+          </Text>
+          <TextField
+            label="Kliniğin adı"
+            value={confirmName}
+            onChangeText={setConfirmName}
+            placeholder={c.name}
+            autoCapitalize="none"
+          />
+          <View style={styles.actions}>
+            <Button
+              label="Vazgeç"
+              variant="secondary"
+              onPress={() => {
+                setDeleting(false);
+                setConfirmName('');
+              }}
+              disabled={busy}
+            />
+            <Button
+              label={busy ? 'Siliniyor…' : 'Kalıcı olarak sil'}
+              icon="trash-outline"
+              variant="danger"
+              onPress={remove}
+              disabled={busy || confirmName.trim() !== c.name.trim()}
+            />
+          </View>
+        </View>
+      ) : stopping ? (
         <View style={{ gap: Spacing.sm }}>
           <TextField
             label="Durdurma gerekçesi"
@@ -291,6 +345,16 @@ function ClinicRow({
               disabled={busy}
             />
           )}
+          <Button
+            label="Sil"
+            icon="trash-outline"
+            variant="secondary"
+            onPress={() => {
+              setError(null);
+              setDeleting(true);
+            }}
+            disabled={busy}
+          />
         </View>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -359,6 +423,7 @@ function NewClinicForm({
   const [chairs, setChairs] = useState(2);
   const [plan, setPlan] = useState('baslangic');
   const [trialDays, setTrialDays] = useState(14);
+  const [sampleData, setSampleData] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -377,14 +442,18 @@ function NewClinicForm({
         chairs,
         plan,
         trialDays,
+        sampleData,
       });
       const name = clinicName.trim();
+      const sample =
+        sampleData && !r.sampleAdded ? ' Örnek veriler eklenemedi; klinik boş açıldı.' : '';
       onDone(
-        !r.newAccount
+        (!r.newAccount
           ? `${name} açıldı. ${ownerEmail.trim()} hesabı zaten vardı; sahibi mevcut şifresiyle giriş yapar.`
           : r.mailSent
             ? `${name} açıldı. Sahibine şifre kodu e-postayla gönderildi; uygulamada “Şifremi unuttum › Kodum var” ile şifresini belirler.`
-            : `${name} açıldı ama e-posta gönderilemedi. Sahibi uygulamada “Şifremi unuttum” ile kod isteyerek şifresini belirleyebilir.`,
+            : `${name} açıldı ama e-posta gönderilemedi. Sahibi uygulamada “Şifremi unuttum” ile kod isteyerek şifresini belirleyebilir.`) +
+          sample,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Klinik açılamadı.');
@@ -414,7 +483,7 @@ function NewClinicForm({
         keyboardType="email-address"
         autoCapitalize="none"
         placeholder="ornek@klinik.com"
-        hint="Bu adrese şifre belirleme kodu gider."
+        hint="Bu adrese hoş geldiniz e-postası ve şifre belirleme kodu gider."
       />
       <View style={styles.switchRow}>
         <View style={{ flex: 1 }}>
@@ -461,6 +530,23 @@ function NewClinicForm({
             onPress={() => setTrialDays(n)}
           />
         ))}
+      </View>
+      <View style={styles.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Örnek verilerle başlat</Text>
+          <Text style={styles.muted}>
+            Deneme/demo için: içine sahte hastalar, bugünün ve önümüzdeki günlerin randevuları, fiyatlar, ödemeler ve stok
+            konur. Sahip satın aldıktan sonra Ayarlar › Klinik ekranından tek düğmeyle temizler.
+            {ownerIsDoctor ? '' : ' Sahip hekim değilse randevu ve tedavi örnekleri eklenmez.'}
+          </Text>
+        </View>
+        <Switch
+          value={sampleData}
+          onValueChange={setSampleData}
+          accessibilityLabel="Örnek verilerle başlat"
+          trackColor={{ true: Colors.primary, false: Colors.border }}
+          thumbColor="#FFFFFF"
+        />
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
@@ -523,4 +609,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   error: { fontSize: 13, color: Colors.danger },
+  danger: {
+    gap: Spacing.sm,
+    marginTop: 4,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    backgroundColor: Colors.dangerSoft,
+  },
 });

@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { useTabRootBack } from '@/hooks/use-home-back';
+import { FROM_SETTINGS, useTabRootBack } from '@/hooks/use-home-back';
 import { roleLabels, useClinicSession, useSession } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import { minutesToTime, weekDayShort } from '@/lib/dates';
@@ -274,7 +274,7 @@ export default function SettingsScreen() {
               <SettingRow
                 icon="business-outline"
                 title="Klinik Bilgileri"
-                subtitle="Proformadaki adres, telefon, e-posta ve indirim sınırı"
+                subtitle="Adres, iletişim, çalışma günleri/saatleri ve indirim sınırı"
                 onPress={() => router.push('/ayarlar/klinik')}
                 last={lastClinicRow === 'clinic'}
               />
@@ -293,7 +293,7 @@ export default function SettingsScreen() {
                 icon="airplane-outline"
                 title="İzinler ve Kapalı Saatler"
                 subtitle="Ekibin izin talepleri, onay, bakiyeler ve çizelge"
-                onPress={() => router.push('/izinler')}
+                onPress={() => router.push({ pathname: '/izinler', params: FROM_SETTINGS })}
                 last={false}
               />
             ) : null}

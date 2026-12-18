@@ -1,6 +1,6 @@
 /**
  * Klinik bilgileri: proformanın başlığında görünen adres, telefon, e-posta (klinik yönetimi)
- * ve hekim/yönetici indirim sınırı (yalnızca klinik sahibi). Klinik örnek verilerle açıldıysa
+ * kliniğin çalışma günleri/saatleri ve hekim/yönetici indirim sınırı (yalnızca klinik sahibi). Klinik örnek verilerle açıldıysa
  * sahip onları buradan temizler.
  */
 
@@ -10,6 +10,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Screen, TextField } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { SampleDataCard } from '@/features/session/sample-data-card';
+import { WorkingHoursCard } from '@/features/session/working-hours-card';
 import { useClinicSession, useSession } from '@/features/session/session-context';
 import { unwrap } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
@@ -126,6 +127,8 @@ export default function ClinicSettingsScreen() {
           <Text style={styles.hint}>Bu bilgileri klinik yönetimi değiştirebilir.</Text>
         )}
       </Card>
+
+      <WorkingHoursCard />
 
       <Card title="İndirim sınırı">
         <Text style={styles.hint}>

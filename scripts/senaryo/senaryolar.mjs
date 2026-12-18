@@ -593,6 +593,19 @@ await step('Kalan 2.500 TL için 2 taksitli ödeme planı', () =>
     ],
   }),
 );
+const extraPlan = (title, amount) => () =>
+  U.resepsiyon.rpc('create_payment_plan', {
+    p_patient: P1,
+    p_title: title,
+    p_note: null,
+    p_installments: [{ due_date: '2027-06-10', amount }],
+  });
+await step('Borçtan çok fazla taksit planı reddedilir', extraPlan('ZZ fazla', 99900000), 'err');
+await step(
+  'Henüz yapılmamış kanal tedavisi (%10 indirimli 2.700 TL) için taksit planı açılabilir',
+  extraPlan('ZZ kanal taksiti', 270000),
+);
+await step('Sınır dolunca 1 TL bile fazla plan açılamaz', extraPlan('ZZ fazla 2', 100), 'err');
 await step(
   'Sıfır tutarlı taksit reddedilir',
   () =>
@@ -1067,6 +1080,13 @@ const cashBefore = sql(
   `select count(*) from cash_closings where clinic_id='${C1}' and day='${today}'`,
 );
 if (cashBefore === '0') {
+  const cashPay = await step('Resepsiyon kapanıştan önce 100 TL nakit alır', () =>
+    U.resepsiyon
+      .from('patient_payments')
+      .insert({ clinic_id: C1, patient_id: P1, amount: 10000, method: 'nakit', paid_on: today })
+      .select('id')
+      .single(),
+  );
   await step('Resepsiyon günü kapatır', () =>
     U.resepsiyon.rpc('close_cash_day', {
       p_clinic: C1,
@@ -1086,8 +1106,67 @@ if (cashBefore === '0') {
       }),
     'err',
   );
-  // Açık konu: kapanan güne sonradan nakit ödeme yazılabiliyor (kapanış kaydı o anki
-  // durumu saklar). Kural netleşince buraya beklenen davranış eklenecek.
+  const pay = (who, method) => () =>
+    U[who]
+      .from('patient_payments')
+      .insert({ clinic_id: C1, patient_id: P1, amount: 1000, method, paid_on: today })
+      .select('id')
+      .single();
+  await step('Kapanan güne nakit ödeme yazılamaz', pay('resepsiyon', 'nakit'), 'err');
+  await step('Kapanan güne kartla ödeme yazılabilir', pay('resepsiyon', 'kredi_karti'));
+  await step(
+    'Kapanan günün nakit ödemesi iptal edilemez',
+    () =>
+      U.sahip
+        .from('patient_payments')
+        .update({ cancelled_at: new Date().toISOString(), cancel_reason: 'ZZ Senaryo' })
+        .eq('id', cashPay.data?.id)
+        .select('id')
+        .single(),
+    'err',
+  );
+  await step('Kapanan günün ödemesine fatura işaretlenebilir', () =>
+    U.muhasebe.rpc('mark_payment_invoiced', {
+      p_payment: cashPay.data?.id,
+      p_invoice_no: 'ZZ-0001',
+    }),
+  );
+  await step(
+    'Resepsiyon kasayı yeniden açamaz',
+    () => U.resepsiyon.rpc('reopen_cash_day', { p_clinic: C1, p_day: today, p_reason: 'ZZ' }),
+    'err',
+  );
+  await step(
+    'Gerekçesiz yeniden açılamaz',
+    () => U.yonetici.rpc('reopen_cash_day', { p_clinic: C1, p_day: today, p_reason: ' ' }),
+    'err',
+  );
+  await step('Yönetici kasayı gerekçeyle yeniden açar', () =>
+    U.yonetici.rpc('reopen_cash_day', {
+      p_clinic: C1,
+      p_day: today,
+      p_reason: 'ZZ Senaryo geç gelen hasta',
+    }),
+  );
+  await step('Yeniden açılınca nakit ödeme yazılabilir', pay('resepsiyon', 'nakit'));
+  await step('Kasa yeniden sayılıp kapatılır', () =>
+    U.resepsiyon.rpc('close_cash_day', {
+      p_clinic: C1,
+      p_day: today,
+      p_counted: 0,
+      p_note: 'ZZ Senaryo',
+    }),
+  );
+  await step(
+    'Kapanış geçmişi saklanır (1 yeniden açılan, 1 geçerli)',
+    async () => ({}),
+    () => {
+      const v = sql(
+        `select count(*) filter (where reopened_at is not null) || '/' || count(*) filter (where reopened_at is null) from cash_closings where clinic_id='${C1}' and day='${today}'`,
+      );
+      return v === '1/1' ? true : v;
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------

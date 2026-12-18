@@ -38,12 +38,20 @@ export type CashClosing = {
   createdAt: string;
 };
 
+/** Kapatılıp sonra yeniden açılmış kasa (kim, ne zaman, neden) */
+export type CashReopen = { at: string; byName?: string; reason: string };
+
+/** Günün kasası: geçerli kapanış (varsa) ve son yeniden açılış (varsa) */
+export type CashDay = { closing: CashClosing | null; lastReopen: CashReopen | null };
+
 export const cashRepository = {
   async payments(clinicId: string, fromKey: string, toKey: string): Promise<CashPayment[]> {
     const rows = unwrap(
       await supabase
         .from('patient_payments')
-        .select('id, patient_id, amount, method, paid_on, invoice_no, patients(first_name, last_name)')
+        .select(
+          'id, patient_id, amount, method, paid_on, invoice_no, patients(first_name, last_name)',
+        )
         .eq('clinic_id', clinicId)
         .is('cancelled_at', null)
         .gte('paid_on', fromKey)
@@ -62,24 +70,46 @@ export const cashRepository = {
     }));
   },
 
-  async closing(clinicId: string, day: string): Promise<CashClosing | null> {
+  async closing(clinicId: string, day: string): Promise<CashDay> {
     const { data, error } = await supabase
       .from('cash_closings')
-      .select('day, expected_cash, counted_cash, note, closed_by_name, created_at')
+      .select(
+        'day, expected_cash, counted_cash, note, closed_by_name, created_at, reopened_at, reopened_by_name, reopen_reason',
+      )
       .eq('clinic_id', clinicId)
       .eq('day', day)
-      .maybeSingle();
+      .order('created_at', { ascending: false });
     if (error) throw error;
-    return data
-      ? {
-          day: data.day,
-          expectedCash: data.expected_cash,
-          countedCash: data.counted_cash,
-          note: data.note ?? undefined,
-          closedByName: data.closed_by_name ?? undefined,
-          createdAt: data.created_at,
-        }
-      : null;
+    const open = data.find((r) => !r.reopened_at);
+    const reopened = data.find((r) => r.reopened_at);
+    return {
+      closing: open
+        ? {
+            day: open.day,
+            expectedCash: open.expected_cash,
+            countedCash: open.counted_cash,
+            note: open.note ?? undefined,
+            closedByName: open.closed_by_name ?? undefined,
+            createdAt: open.created_at,
+          }
+        : null,
+      lastReopen: reopened?.reopened_at
+        ? {
+            at: reopened.reopened_at,
+            byName: reopened.reopened_by_name ?? undefined,
+            reason: reopened.reopen_reason ?? '',
+          }
+        : null,
+    };
+  },
+
+  async reopenDay(clinicId: string, day: string, reason: string) {
+    const { error } = await supabase.rpc('reopen_cash_day', {
+      p_clinic: clinicId,
+      p_day: day,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message || 'Kasa yeniden açılamadı.');
   },
 
   async closeDay(clinicId: string, day: string, counted: number, note: string) {
@@ -113,5 +143,9 @@ export function useCashPayments(fromKey: string, toKey: string) {
 export function useCashClosing(day: string) {
   const { clinic } = useClinicSession();
   const load = useCallback(() => cashRepository.closing(clinic.id, day), [clinic.id, day]);
-  return useFocusLoad<CashClosing | null>(load, null, 'Kasa bilgisi yüklenemedi.');
+  return useFocusLoad<CashDay>(
+    load,
+    { closing: null, lastReopen: null },
+    'Kasa bilgisi yüklenemedi.',
+  );
 }

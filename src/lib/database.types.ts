@@ -227,14 +227,14 @@ isOneToOne: false
                   ]
                 },"cash_closings": {
                   Row: {
-                    "clinic_id": string,"closed_by": string | null,"closed_by_name": string | null,"counted_cash": number,"created_at": string,"day": string,"expected_cash": number,"id": string,"note": string | null
+                    "clinic_id": string,"closed_by": string | null,"closed_by_name": string | null,"counted_cash": number,"created_at": string,"day": string,"expected_cash": number,"id": string,"note": string | null,"reopen_reason": string | null,"reopened_at": string | null,"reopened_by": string | null,"reopened_by_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "clinic_id": string,"closed_by"?: string | null,"closed_by_name"?: string | null,"counted_cash": number,"created_at"?: string,"day": string,"expected_cash": number,"id"?: string,"note"?: string | null
+                    "clinic_id": string,"closed_by"?: string | null,"closed_by_name"?: string | null,"counted_cash": number,"created_at"?: string,"day": string,"expected_cash": number,"id"?: string,"note"?: string | null,"reopen_reason"?: string | null,"reopened_at"?: string | null,"reopened_by"?: string | null,"reopened_by_name"?: string | null
                   }
                   Update: {
-                    "clinic_id"?: string,"closed_by"?: string | null,"closed_by_name"?: string | null,"counted_cash"?: number,"created_at"?: string,"day"?: string,"expected_cash"?: number,"id"?: string,"note"?: string | null
+                    "clinic_id"?: string,"closed_by"?: string | null,"closed_by_name"?: string | null,"counted_cash"?: number,"created_at"?: string,"day"?: string,"expected_cash"?: number,"id"?: string,"note"?: string | null,"reopen_reason"?: string | null,"reopened_at"?: string | null,"reopened_by"?: string | null,"reopened_by_name"?: string | null
                   }
                   Relationships: [
                     {
@@ -2125,6 +2125,9 @@ isOneToOne: false
                            },
 "remove_planned_treatment":
 { Args: { "p_treatment": string }; Returns: undefined
+                           },
+"reopen_cash_day":
+{ Args: { "p_clinic": string,"p_day": string,"p_reason": string }; Returns: undefined
                            },
 "report_commission_items":
 { Args: { "p_basis": string,"p_clinic": string,"p_from": string,"p_to": string }; Returns: {

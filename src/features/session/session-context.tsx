@@ -85,6 +85,7 @@ export type Permission =
   | 'hasta.akis'
   | 'iletisim.yonet'
   | 'kasa.kapat'
+  | 'kasa.ac'
   | 'lab.takip';
 
 export type ClinicInfo = {

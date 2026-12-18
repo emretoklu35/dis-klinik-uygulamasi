@@ -2050,6 +2050,16 @@ isOneToOne: false
 "mark_payment_invoiced":
 { Args: { "p_invoice_no": string,"p_payment": string }; Returns: undefined
                            },
+"patient_debts":
+{ Args: { "p_clinic": string }; Returns: {
+              "patient_id": string,"remaining": number
+            }[]
+                           },
+"patient_visit_dates":
+{ Args: { "p_clinic": string }; Returns: {
+              "last_at": string,"next_at": string,"patient_id": string
+            }[]
+                           },
 "plan_profitability":
 { Args: { "p_plan": string }; Returns: {
               "commission": number,"commission_rate": number,"lab": number,"material": number,"material_unpriced": boolean,"procedure": string,"profit": number,"revenue": number,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string

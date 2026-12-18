@@ -13,15 +13,10 @@ import { toClinicLocal } from '@/lib/dates';
 import { unwrap } from '@/lib/db-errors';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type AutomationKind =
-  | 'randevu_24s'
-  | 'randevu_2s'
-  | 'form'
-  | 'recall'
-  | 'taksit'
-  | 'anket'
-  | 'dogum_gunu';
+  'randevu_24s' | 'randevu_2s' | 'form' | 'recall' | 'taksit' | 'anket' | 'dogum_gunu';
 
 export const automationInfo: Record<AutomationKind, { title: string; when: string }> = {
   randevu_24s: {
@@ -104,7 +99,13 @@ export const messagingRepository = {
   },
 
   /** İzni olmayan hasta atlanır; {ad} hastanın adıyla değişir. */
-  async queue(clinicId: string, patientIds: string[], channel: Channel, kind: string, body: string) {
+  async queue(
+    clinicId: string,
+    patientIds: string[],
+    channel: Channel,
+    kind: string,
+    body: string,
+  ) {
     const { data, error } = await supabase.rpc('queue_messages', {
       p_clinic: clinicId,
       p_patients: patientIds,
@@ -138,7 +139,9 @@ export const messagingRepository = {
   },
 
   async recallDue(clinicId: string): Promise<RecallPatient[]> {
-    const { data, error } = await supabase.rpc('recall_due', { p_clinic: clinicId });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('recall_due', { p_clinic: clinicId }).range(a, b),
+    );
     if (error) throw new Error(error.message || 'Kontrol listesi yüklenemedi.');
     return (data ?? []).map((r) => ({
       patientId: r.patient_id,
@@ -155,7 +158,9 @@ export const messagingRepository = {
     const rows = unwrap(
       await supabase
         .from('waitlist_entries')
-        .select('id, patient_id, procedure, preference, created_at, patients(first_name, last_name)')
+        .select(
+          'id, patient_id, procedure, preference, created_at, patients(first_name, last_name)',
+        )
         .eq('clinic_id', clinicId)
         .is('resolved_at', null)
         .order('created_at'),

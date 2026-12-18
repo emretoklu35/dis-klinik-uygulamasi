@@ -617,3 +617,16 @@ select 'c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-00000000
        'İkinci hekim başlıyor, Profesyonel pakete geçmek istiyoruz.'
  where not exists (select 1 from public.upgrade_requests
                     where clinic_id = 'c0000000-0000-4000-8000-000000000002');
+
+-- Borç kaydı olan demo tedavilerinin ücreti (20261124090000_tedavi_planlari'ndaki aktarımın
+-- aynısı; temiz kurulumda seed migration'lardan sonra çalıştığı için burada da yapılır)
+update public.treatments t
+   set amount = c.total,
+       price_item_id = coalesce(t.price_item_id, c.item)
+  from (select treatment_id,
+               sum(amount)::integer as total,
+               case when count(*) = 1 then min(price_item_id::text)::uuid end as item
+          from public.patient_charges
+         where treatment_id is not null and cancelled_at is null
+         group by treatment_id) c
+ where c.treatment_id = t.id and t.amount is null;

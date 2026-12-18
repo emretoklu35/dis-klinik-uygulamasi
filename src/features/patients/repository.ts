@@ -21,6 +21,7 @@ import type {
   TreatmentPlan,
 } from './types';
 import { fullName, normalizeForSearch } from './utils';
+import { fetchAll } from '@/lib/fetch-all';
 
 export interface PatientRepository {
   list(clinicId: string, query?: string): Promise<PatientSummary[]>;
@@ -88,45 +89,33 @@ const nn = <T>(v: T | null | undefined) => v ?? undefined;
 
 class SupabasePatientRepository implements PatientRepository {
   async list(clinicId: string, query = '') {
-    const nowIso = new Date().toISOString();
-    const [patients, upcoming, past] = await Promise.all([
-      supabase
-        .from('patients')
-        .select(
-          'id, first_name, last_name, phone, has_allergy_alert, birth_date, created_at, sms_ok, whatsapp_ok, kvkk_signed_at',
-        )
-        .eq('clinic_id', clinicId)
-        .is('archived_at', null),
-      supabase
-        .from('appointments')
-        .select('patient_id, starts_at')
-        .eq('clinic_id', clinicId)
-        .in('status', ['bekliyor', 'onaylandi'])
-        .gte('starts_at', nowIso)
-        .order('starts_at'),
-      supabase
-        .from('appointments')
-        .select('patient_id, starts_at')
-        .eq('clinic_id', clinicId)
-        .eq('status', 'tamamlandi')
-        .lt('starts_at', nowIso)
-        .order('starts_at', { ascending: false }),
+    // Kliniğin tüm hastaları (1.000'lik sayfalarla) ve hasta başına son / sıradaki ziyaret
+    // (sunucuda özetlenir; tüm randevular indirilmez)
+    const [patients, visits] = await Promise.all([
+      fetchAll((a, b) =>
+        supabase
+          .from('patients')
+          .select(
+            'id, first_name, last_name, phone, has_allergy_alert, birth_date, created_at, sms_ok, whatsapp_ok, kvkk_signed_at',
+          )
+          .eq('clinic_id', clinicId)
+          .is('archived_at', null)
+          .order('id')
+          .range(a, b),
+      ),
+      fetchAll((a, b) => supabase.rpc('patient_visit_dates', { p_clinic: clinicId }).range(a, b)),
     ]);
 
     const rows = unwrap(patients, 'Hastalar yüklenemedi.');
     const next = new Map<string, string>();
-    for (const a of unwrap(upcoming, 'Randevular yüklenemedi.')) {
-      if (a.patient_id && !next.has(a.patient_id))
-        next.set(a.patient_id, toClinicLocal(a.starts_at));
-    }
     const last = new Map<string, string>();
-    for (const a of unwrap(past, 'Randevular yüklenemedi.')) {
-      if (a.patient_id && !last.has(a.patient_id))
-        last.set(a.patient_id, toClinicLocal(a.starts_at).slice(0, 10));
+    for (const v of unwrap(visits, 'Randevular yüklenemedi.')) {
+      if (v.next_at) next.set(v.patient_id, toClinicLocal(v.next_at));
+      if (v.last_at) last.set(v.patient_id, toClinicLocal(v.last_at).slice(0, 10));
     }
 
-    // Türkçe harflerde doğru eşleşme için arama uygulamada yapılır.
-    // Hasta sayısı büyüdüğünde veritabanı tarafında arama ve sayfalama eklenecek.
+    // Türkçe harflerde doğru eşleşme için arama uygulamada yapılır (yük testinde 5.000 hasta
+    // listesi 1 sn altında geldi; çok daha büyük kliniklerde sunucu tarafı arama gerekir).
     const q = normalizeForSearch(query);
     const digits = query.replace(/\D/g, '');
     return rows
@@ -396,18 +385,13 @@ class SupabasePatientRepository implements PatientRepository {
   }
 
   async balances(clinicId: string) {
+    // Yalnızca borcu olan hastalar, sunucuda hesaplanır
     const rows = unwrap(
-      await supabase
-        .from('patient_balances')
-        .select('patient_id, total_charged, total_paid')
-        .eq('clinic_id', clinicId),
+      await fetchAll((a, b) => supabase.rpc('patient_debts', { p_clinic: clinicId }).range(a, b)),
       'Bakiyeler yüklenemedi.',
     );
     const out: Record<string, number> = {};
-    for (const r of rows) {
-      const remaining = (r.total_charged ?? 0) - (r.total_paid ?? 0);
-      if (r.patient_id && remaining > 0) out[r.patient_id] = remaining;
-    }
+    for (const r of rows) out[r.patient_id] = r.remaining;
     return out;
   }
 

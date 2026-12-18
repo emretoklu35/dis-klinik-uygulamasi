@@ -18,7 +18,9 @@ select coalesce((select sum(amount) from public.patient_charges
 grant select on t_bakiye to authenticated;
 
 -- Rol değiştirmeden önce bir tedavi kimliği al (resepsiyon tedavileri göremez)
-create temp table test_tedavi as select clinic_id, patient_id, id from public.treatments limit 1;
+create temp table test_tedavi as
+select clinic_id, patient_id, id from public.treatments
+ where doctor_member_id = 'b0000000-0000-4000-8000-000000000002' order by created_at, id limit 1;
 grant select on test_tedavi to authenticated;
 
 -- ============================ ASİSTAN ========================================

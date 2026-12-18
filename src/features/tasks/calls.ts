@@ -10,6 +10,7 @@ import { toAppError } from '@/lib/db-errors';
 import { formatTL } from '@/lib/money';
 import { supabase } from '@/lib/supabase';
 import { useFocusLoad } from '@/lib/use-focus-load';
+import { fetchAll } from '@/lib/fetch-all';
 
 export type CallReason = 'gelmedi' | 'sonraki' | 'sonrasi' | 'kontrol' | 'taksit' | 'yarim';
 export type CallOutcome = 'randevu' | 'ulasilamadi' | 'sonra' | 'istemiyor';
@@ -113,7 +114,9 @@ export function callContext(c: CallItem) {
 
 export const callsRepository = {
   async list(clinicId: string): Promise<CallItem[]> {
-    const { data, error } = await supabase.rpc('call_list', { p_clinic: clinicId });
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.rpc('call_list', { p_clinic: clinicId }).range(a, b),
+    );
     if (error) throw toAppError(error, 'Arama listesi yüklenemedi.');
     return (data ?? []).map((r) => ({
       key: `${r.patient_id}:${r.reason}:${r.ref_id ?? ''}`,

@@ -15,10 +15,10 @@ select plan(39);
 -- Klinik c..1, hasta e..1 (Penisilin alerjisi), e..2 (alerji yok)
 
 -- Başka bir klinik (izolasyon testi için)
-insert into auth.users (id, email) values ('a0000000-0000-4000-8000-000000000009', 'baska@demo.test');
+insert into auth.users (id, email) values ('a0000000-0000-4000-8000-000000000099', 'baska@demo.test');
 insert into public.clinics (id, name) values ('c0000000-0000-4000-8000-000000000009', 'Başka Klinik');
 insert into public.clinic_members (id, clinic_id, user_id, display_name)
-  values ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000009', 'Başka Hekim');
+  values ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000099', 'Başka Hekim');
 insert into public.member_roles (member_id, clinic_id, role) values
   ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'sahip'),
   ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'hekim');
@@ -144,7 +144,7 @@ select throws_ok(
   '23514', null, 'Son sahip kendi sahipliğini bırakamaz');
 
 -- ============================ BAŞKA KLİNİK ===================================
-set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000009","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000099","role":"authenticated"}';
 
 select results_eq(
   $$select count(*)::int from patients where clinic_id = 'c0000000-0000-4000-8000-000000000001'$$,

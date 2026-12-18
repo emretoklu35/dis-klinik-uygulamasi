@@ -680,6 +680,7 @@ export default function PatientDetailScreen() {
             onTooth={setTooth}
             readOnly={readOnlyTreatments}
             radiographs={radiographs}
+            institutionId={patient.institution.id}
             onChanged={() => {
               reload();
               reloadPlans();

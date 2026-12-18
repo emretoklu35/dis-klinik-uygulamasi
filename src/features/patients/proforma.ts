@@ -71,7 +71,7 @@ export function groupProformaRows(
 ): ProformaRow[] {
   const rows = new Map<string, ProformaRow>();
   for (const t of items) {
-    const key = [t.procedure, t.status, t.amount ?? '', t.listAmount ?? ''].join('|');
+    const key = [t.procedure, t.tdbCode ?? '', t.status, t.amount ?? '', t.listAmount ?? ''].join('|');
     const r = rows.get(key);
     if (r) {
       r.ids.push(t.id);

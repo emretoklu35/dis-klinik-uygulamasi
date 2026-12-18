@@ -5,6 +5,13 @@ import { BottomSheet, SheetOption } from '@/components/bottom-sheet';
 import { Button, Chip, Segmented, TextField } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
+import {
+  institutionExpired,
+  searchTariff,
+  quoteTotal, unitLabels,
+  usePatientPricer,
+  type TariffItem,
+} from '@/features/pricing/pricing';
 import { needsCompletionRadiograph } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
 import { formatDateInput, parseDateInput, todayKey } from '@/lib/dates';
@@ -42,6 +49,7 @@ export type TreatmentEditor = { mode: 'new' } | { mode: 'edit'; treatment: Treat
 export function TreatmentForm({
   editor,
   patientId,
+  institutionId,
   planId,
   locked = false,
   hasCompletionRadiograph,
@@ -50,6 +58,8 @@ export function TreatmentForm({
 }: {
   editor: TreatmentEditor;
   patientId: string;
+  /** Hastanın anlaşmalı kurumu: ücret bu kuruma göre önerilir */
+  institutionId?: string;
   /** Yeni işlemin ekleneceği plan */
   planId?: string;
   /** Plan kilitliyse yalnızca durum, tarih ve not değişir (anlaşılan bilgiler sabit) */
@@ -88,22 +98,111 @@ export function TreatmentForm({
   const [amountText, setAmountText] = useState(t?.amount != null ? kurusToInput(t.amount) : '');
   const [priceItemId, setPriceItemId] = useState(t?.priceItemId);
   const [pickPrice, setPickPrice] = useState(false);
+  const [pickTdb, setPickTdb] = useState(false);
   const [priceQuery, setPriceQuery] = useState('');
-  const choosePrice = (item: PriceItem) => {
-    setPriceItemId(item.id);
-    setAmountText(kurusToInput(item.amount));
-    if (!procedure.trim() || labels.includes(procedure.trim())) setProcedureText(item.name);
+  // Hastanın kurumu: fiyat önerisi kurum kuralına göre (istenirse klinik fiyatı)
+  const pricer = usePatientPricer(institutionId, canPrice);
+  const institution = pricer.institution;
+  const expired = !!institution && institutionExpired(institution, todayKey());
+  const [useInstitution, setUseInstitution] = useState(!t || !!t.institutionId || !t.priceItemId);
+  // Seçilen fiyatın kaynağı. auto: tutar diş sayısı değişince yeniden hesaplanır.
+  const [src, setSrc] = useState<{
+    item?: PriceItem;
+    tdb?: TariffItem;
+    unit: number;
+    perTooth: boolean;
+    institutionId?: string;
+    tdbCode?: string;
+    detail: string;
+    auto: boolean;
+  } | null>(
+    t && (t.institutionId || t.tdbCode)
+      ? {
+          unit: t.amount ?? 0,
+          perTooth: false,
+          institutionId: t.institutionId,
+          tdbCode: t.tdbCode,
+          detail: t.tdbCode ? `TDB ${t.tdbCode}` : '',
+          auto: false,
+        }
+      : null,
+  );
+  /** Fiyatı kaynağından hesaplar; diş başına TDB işleminde diş sayısıyla çarpar. */
+  const applySource = (
+    item: PriceItem | undefined,
+    tdb: TariffItem | undefined,
+    inst: boolean,
+    teethText = tooth,
+  ) => {
+    const q = pricer.quote(item, tdb, inst);
+    if (!q) return;
+    const tItem = tdb ?? (q.tdbCode ? pricer.tariff?.byCode[q.tdbCode] : undefined);
+    // TDB fiyatı diş başınadır; kliniğin kendi fiyatları bugünkü gibi girildiği tutarla kalır
+    const { perTooth, count: n } = quoteTotal(q, pricer.tariff, teethText);
+    const base =
+      q.source === 'kurum-tdb' && tItem
+        ? `TDB ${tItem.code} · ${formatTL(tItem.amount)}`
+        : q.source === 'kurum-klinik' && item
+          ? `Klinik fiyatı ${formatTL(item.amount)}`
+          : q.source === 'tdb' && tItem
+            ? `TDB ${tItem.code}`
+            : q.fallback
+              ? 'TDB karşılığı yok, klinik fiyatı'
+              : 'Klinik fiyatı';
+    const rule =
+      q.institutionId && institution
+        ? `${institution.discountPct ? ` − %${String(institution.discountPct).replace('.', ',')}` : ''}${institution.roundTo ? `, ${institution.roundTo / 100} TL'ye yuvarlı` : ''}`
+        : '';
+    setSrc({
+      item,
+      tdb,
+      unit: q.amount,
+      perTooth,
+      institutionId: q.institutionId,
+      tdbCode: q.tdbCode,
+      detail: `${base}${rule}${perTooth ? ` → ${formatTL(q.amount)} × ${n} diş` : ''}`,
+      auto: true,
+    });
+    setAmountText(kurusToInput(q.amount * n));
+  };
+  const nameFrom = (name: string) => {
+    if (!procedure.trim() || labels.includes(procedure.trim())) setProcedureText(name);
     if (!kind) {
-      const guess = guessTreatmentKind(item.name);
+      const guess = guessTreatmentKind(name);
       if (guess) setKindValue(guess);
     }
+  };
+  const choosePrice = (item: PriceItem) => {
+    setPriceItemId(item.id);
+    applySource(item, undefined, useInstitution);
+    nameFrom(item.name);
     setPickPrice(false);
     setPriceQuery('');
   };
-  // Ücret boşsa fiyat listesinden öneri (işlem adına göre)
+  const chooseTdb = (tdb: TariffItem) => {
+    // Bu TDB koduna eşleştirilmiş klinik kalemi varsa ona da bağlanır
+    const item = prices.find((p) => p.active && p.tdbCode === tdb.code);
+    setPriceItemId(item?.id);
+    applySource(item, tdb, useInstitution);
+    nameFrom(tdb.name);
+    setPickTdb(false);
+    setPriceQuery('');
+  };
+  const switchSource = (inst: boolean) => {
+    setUseInstitution(inst);
+    const item = src?.item ?? prices.find((p) => p.id === priceItemId);
+    if (item || src?.tdb) applySource(item, src?.tdb, inst);
+  };
+  const changeTooth = (text: string) => {
+    setTooth(text);
+    if (src?.auto && src.perTooth) applySource(src.item, src.tdb, useInstitution, text);
+  };
+  // Ücret boşsa fiyat listesinden öneri (işlem adına göre), hastanın kurumuna göre fiyatlı
   const suggestion = amountText.trim()
     ? undefined
     : matchPrice(procedure || (kind ? treatmentKindLabels[kind] : ''), prices);
+  const suggestionQuote = suggestion ? pricer.quote(suggestion, undefined, useInstitution) : null;
+  const suggestionTotal = suggestionQuote ? quoteTotal(suggestionQuote, pricer.tariff, tooth) : null;
   const [note, setNote] = useState(t?.note ?? '');
   const [errors, setErrors] = useState<
     Partial<Record<'date' | 'kind' | 'tooth' | 'amount' | 'form', string>>
@@ -146,6 +245,8 @@ export function TreatmentForm({
             tooth: t.tooth,
             amount: t.amount,
             priceItemId: t.priceItemId,
+            institutionId: t.institutionId,
+            tdbCode: t.tdbCode,
           }
         : null;
     const input: TreatmentInput = {
@@ -159,6 +260,8 @@ export function TreatmentForm({
       amount,
       // Elle değiştirilen tutar yine de fiyat kalemine bağlı kalır (borçta fark notu düşülür)
       priceItemId: amount != null ? priceItemId : undefined,
+      institutionId: amount != null ? src?.institutionId : undefined,
+      tdbCode: amount != null ? src?.tdbCode : undefined,
       ...fixed,
     };
     setSaving(true);
@@ -243,7 +346,7 @@ export function TreatmentForm({
             <TextField
               label="Diş (FDI)"
               value={tooth}
-              onChangeText={setTooth}
+              onChangeText={changeTooth}
               error={errors.tooth}
               placeholder="Ör. 36 veya 11, 21"
               hint="Genel işlemlerde boş bırakın."
@@ -259,30 +362,58 @@ export function TreatmentForm({
             value={amountText}
             onChangeText={(v) => {
               setAmountText(v);
-              if (!v.trim()) setPriceItemId(undefined);
+              if (!v.trim()) {
+                setPriceItemId(undefined);
+                setSrc(null);
+              } else if (src?.auto) setSrc({ ...src, auto: false, detail: `${src.detail} · elle değiştirildi` });
             }}
             error={errors.amount}
             placeholder="Ör. 2.500"
             keyboardType="decimal-pad"
             hint="İşlem tamamlanınca bu tutar hastanın borcuna eklenir."
           />
-          {prices.some((p) => p.active) ? (
-            <Pressable
-              onPress={() => setPickPrice(true)}
-              accessibilityRole="button"
-              hitSlop={6}
-              style={{ alignSelf: 'flex-start' }}>
-              <Text style={styles.link}>Fiyat listesinden seç</Text>
-            </Pressable>
+          {institution ? (
+            <Segmented
+              label="Fiyat"
+              value={useInstitution ? 'kurum' : 'klinik'}
+              options={[
+                { value: 'kurum', label: institution.name },
+                { value: 'klinik', label: 'Klinik fiyatı' },
+              ]}
+              onChange={(v) => switchSource(v === 'kurum')}
+            />
           ) : null}
-          {suggestion ? (
+          {expired && useInstitution ? (
+            <Text style={styles.warnInline}>
+              {institution!.name} anlaşmasının süresi doldu. Klinik fiyatı uygulanacaksa yukarıdan
+              değiştirin.
+            </Text>
+          ) : null}
+          {src?.detail && amountText.trim() ? <Text style={styles.detail}>{src.detail}</Text> : null}
+          <View style={styles.links}>
+            {prices.some((p) => p.active) ? (
+              <Pressable onPress={() => setPickPrice(true)} accessibilityRole="button" hitSlop={6}>
+                <Text style={styles.link}>Fiyat listesinden seç</Text>
+              </Pressable>
+            ) : null}
+            {pricer.tariff ? (
+              <Pressable onPress={() => setPickTdb(true)} accessibilityRole="button" hitSlop={6}>
+                <Text style={styles.link}>{"TDB'den seç"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {suggestion && suggestionQuote ? (
             <Pressable
               onPress={() => choosePrice(suggestion)}
               accessibilityRole="button"
-              accessibilityLabel={`Fiyat listesindeki ${formatTL(suggestion.amount)} ücreti uygula`}
+              accessibilityLabel={`${formatTL(suggestionTotal!.total)} ücreti uygula`}
               style={({ pressed }) => [styles.suggest, pressed && { opacity: 0.7 }]}>
               <Text style={styles.suggestText}>
-                Ücret boş. Fiyat listesinde “{suggestion.name}”: {formatTL(suggestion.amount)}
+                Ücret boş. Fiyat listesinde “{suggestion.name}”: {formatTL(suggestionTotal!.total)}
+                {suggestionTotal!.perTooth && suggestionTotal!.count > 1
+                  ? ` (${formatTL(suggestionQuote.amount)} × ${suggestionTotal!.count} diş)`
+                  : ''}
+                {suggestionQuote.institutionId && institution ? ` (${institution.name})` : ''}
               </Text>
               <Text style={styles.link}>Uygula</Text>
             </Pressable>
@@ -332,15 +463,51 @@ export function TreatmentForm({
                 p.active &&
                 normalizeForSearch(p.name).includes(normalizeForSearch(priceQuery.trim())),
             )
-            .map((p) => (
-              <SheetOption
-                key={p.id}
-                label={p.name}
-                sublabel={formatTL(p.amount)}
-                selected={p.id === priceItemId}
-                onPress={() => choosePrice(p)}
-              />
-            ))}
+            .map((p) => {
+              const q = pricer.quote(p, undefined, useInstitution);
+              return (
+                <SheetOption
+                  key={p.id}
+                  label={p.name}
+                  sublabel={
+                    q && q.amount !== p.amount
+                      ? `${formatTL(q.amount)} · klinik ${formatTL(p.amount)}`
+                      : formatTL(p.amount)
+                  }
+                  selected={p.id === priceItemId}
+                  onPress={() => choosePrice(p)}
+                />
+              );
+            })}
+        </BottomSheet>
+      ) : null}
+      {pickTdb && pricer.tariff ? (
+        <BottomSheet
+          title={pricer.tariff.title}
+          onClose={() => setPickTdb(false)}
+          header={
+            <TextField
+              label="Ara"
+              value={priceQuery}
+              onChangeText={setPriceQuery}
+              placeholder="İşlem adı veya kod (ör. 2-4)"
+              autoCorrect={false}
+            />
+          }>
+          {searchTariff(pricer.tariff.items, priceQuery)
+            .slice(0, 60)
+            .map((ti) => {
+              const q = pricer.quote(undefined, ti, useInstitution);
+              return (
+                <SheetOption
+                  key={ti.code}
+                  label={`${ti.code} · ${ti.name}`}
+                  sublabel={`${formatTL(q?.amount ?? ti.amount)} · ${unitLabels[ti.unit]}${ti.note ? ` · ${ti.note}` : ''}`}
+                  selected={ti.code === src?.tdbCode}
+                  onPress={() => chooseTdb(ti)}
+                />
+              );
+            })}
         </BottomSheet>
       ) : null}
       <View style={styles.actions}>
@@ -400,6 +567,9 @@ const styles = StyleSheet.create({
   },
   warnText: { fontSize: 13, color: Colors.warning },
   link: { fontSize: 14, fontWeight: '600', color: Colors.primary },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.lg },
+  detail: { fontSize: 12, color: Colors.textSecondary, lineHeight: 17 },
+  warnInline: { fontSize: 12, color: Colors.warning, lineHeight: 17 },
   suggest: {
     flexDirection: 'row',
     alignItems: 'center',

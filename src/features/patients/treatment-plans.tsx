@@ -40,6 +40,7 @@ import {
 } from '@/features/costs/plan-costs';
 import { Odontogram } from '@/features/notes/odontogram';
 import { matchPrice, usePriceList, type PriceItem } from '@/features/payments/payments';
+import { quoteTotal, usePatientPricer, type PriceQuote, type Tariff } from '@/features/pricing/pricing';
 import { parseTeeth, type ToothState } from '@/features/notes/teeth';
 import type { Radiograph } from '@/features/radiographs/radiographs';
 import { useClinicSession } from '@/features/session/session-context';
@@ -237,9 +238,12 @@ export function TreatmentPlansTab({
   onTooth,
   readOnly,
   radiographs,
+  institutionId,
   onChanged,
 }: {
   patientId: string;
+  /** Hastanın anlaşmalı kurumu: ücretler bu kuruma göre önerilir */
+  institutionId?: string;
   /** Hekimde tam kayıt, yönetici/sahipte özet */
   treatments: Treatment[];
   plans: TreatmentPlan[];
@@ -294,6 +298,7 @@ export function TreatmentPlansTab({
   const discountable = openItems.filter((t) => t.amount != null && t.status !== 'tamamlandi');
   // Ücreti girilmemiş işlemler: proforma toplamına girmez; tamamlanmamışlar listeden doldurulur
   const { data: prices } = usePriceList(showMoney);
+  const pricer = usePatientPricer(institutionId, showMoney);
   const [filling, setFilling] = useState(false);
   const unpriced = showMoney ? openItems.filter((t) => t.amount == null) : [];
   const fillable = unpriced.filter((t) => t.status !== 'tamamlandi');
@@ -779,6 +784,8 @@ export function TreatmentPlansTab({
               key={openPlan.id}
               items={fillable}
               prices={prices}
+              quote={pricer.quote}
+              tariff={pricer.tariff}
               onCancel={() => setFilling(false)}
               onDone={() => {
                 setFilling(false);
@@ -791,6 +798,7 @@ export function TreatmentPlansTab({
               key={editor.mode === 'edit' ? editor.treatment.id : `yeni-${openPlan.id}`}
               editor={editor}
               patientId={patientId}
+              institutionId={institutionId}
               planId={openPlan.id}
               locked={!!openPlan.lockedAt}
               hasCompletionRadiograph={
@@ -857,15 +865,25 @@ export function TreatmentPlansTab({
 function FillPricesForm({
   items,
   prices,
+  quote,
+  tariff,
   onCancel,
   onDone,
 }: {
   items: Treatment[];
   prices: PriceItem[];
+  quote: (item: PriceItem) => PriceQuote | null;
+  tariff: Tariff | null | undefined;
   onCancel: () => void;
   onDone: () => void;
 }) {
-  const rows = items.map((t) => ({ t, match: matchPrice(t.procedure, prices) }));
+  // Kurumlu hastada fiyat kurum kuralına göre; diş başına TDB işleminde diş sayısıyla çarpılır
+  const rows = items.map((t) => {
+    const item = matchPrice(t.procedure, prices);
+    const q = item ? quote(item) : null;
+    const amount = q ? quoteTotal(q, tariff, t.tooth).total : 0;
+    return { t, item, q, match: item && q ? { id: item.id, name: item.name, amount } : undefined };
+  });
   const [picked, setPicked] = useState(
     () => new Set(rows.filter((r) => r.match).map((r) => r.t.id)),
   );
@@ -885,7 +903,10 @@ function FillPricesForm({
     setError(null);
     try {
       for (const r of chosen)
-        await patientRepository.setTreatmentPrice(r.t.id, r.match!.amount, r.match!.id);
+        await patientRepository.setTreatmentPrice(r.t.id, r.match!.amount, r.match!.id, {
+          institutionId: r.q?.institutionId,
+          tdbCode: r.q?.tdbCode,
+        });
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ücretler kaydedilemedi.');

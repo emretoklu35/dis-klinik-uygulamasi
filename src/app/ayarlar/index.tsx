@@ -365,6 +365,22 @@ export default function SettingsScreen() {
                 title="Tedaviler"
                 subtitle="Tedavi fiyat listesi"
                 onPress={() => router.push('/ayarlar/fiyatlar')}
+              />
+            ) : null}
+            {showTreatments ? (
+              <SettingRow
+                icon="business-outline"
+                title="Anlaşmalı Kurumlar"
+                subtitle="Sigorta ve kurum anlaşmalarının fiyat kuralı"
+                onPress={() => router.push('/ayarlar/kurumlar')}
+              />
+            ) : null}
+            {showTreatments ? (
+              <SettingRow
+                icon="document-text-outline"
+                title="TDB Tarifesi"
+                subtitle="Güncel yılın rehber tarifesi, kodlu"
+                onPress={() => router.push('/ayarlar/tdb')}
                 last
               />
             ) : null}

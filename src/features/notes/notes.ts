@@ -267,13 +267,23 @@ export const noteRepository = {
 // --------------------------------------------------------------------------
 export type CloseVisitInput = {
   doneTreatmentIds: string[];
-  newTreatments: { procedure: string; tooth?: string; priceItemId?: string; amount?: number }[];
+  newTreatments: {
+    procedure: string;
+    tooth?: string;
+    priceItemId?: string;
+    amount?: number;
+    /** Ücretin kaynağı: anlaşmalı kurum ve TDB kodu (işlemde saklanır) */
+    institutionId?: string;
+    tdbCode?: string;
+  }[];
   charges: {
     treatmentId: string;
     priceItemId?: string;
     description: string;
     tooth?: string;
     amount: number;
+    /** Kurum fiyatıysa kurum (borca "Anlaşmalı kurum fiyatı" notu düşülür) */
+    institutionId?: string;
   }[];
   stock: { itemId: string; quantity: number; lotNo?: string }[];
   note: { body: string; teeth: number[]; important: boolean };
@@ -287,6 +297,8 @@ export async function closeVisit(appointmentId: string, input: CloseVisitInput) 
       procedure: t.procedure,
       tooth: t.tooth ?? null,
       price_item_id: t.priceItemId ?? null,
+      institution_id: t.institutionId ?? null,
+      tdb_code: t.tdbCode ?? null,
       ...(t.amount !== undefined ? { amount: t.amount } : {}),
     })),
     charges: input.charges.map((c) => ({
@@ -295,6 +307,7 @@ export async function closeVisit(appointmentId: string, input: CloseVisitInput) 
       description: c.description,
       tooth: c.tooth ?? null,
       amount: c.amount,
+      institution_id: c.institutionId ?? null,
     })),
     stock: input.stock.map((s) => ({
       item_id: s.itemId,

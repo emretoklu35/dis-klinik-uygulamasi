@@ -29,6 +29,8 @@ export type PriceItem = {
   /** Proforma İngilizce hazırlanırken kullanılan ad */
   nameEn?: string;
   amount: number;
+  /** Eşleştirilen TDB kodu (ör. "2-4"); kurum fiyatı bu koddan hesaplanır */
+  tdbCode?: string;
   active: boolean;
   updatedByName?: string;
   updatedAt: string;
@@ -161,7 +163,7 @@ export const paymentRepository = {
     const [rows, name] = await Promise.all([
       supabase
         .from('price_list_items')
-        .select('id, name, name_en, amount, active, updated_by, updated_at')
+        .select('id, name, name_en, amount, tdb_code, active, updated_by, updated_at')
         .eq('clinic_id', clinicId)
         .order('name'),
       memberNames(clinicId),
@@ -171,6 +173,7 @@ export const paymentRepository = {
       name: r.name,
       nameEn: r.name_en ?? undefined,
       amount: r.amount,
+      tdbCode: r.tdb_code ?? undefined,
       active: r.active,
       updatedByName: r.updated_by ? name(r.updated_by) : undefined,
       updatedAt: r.updated_at,

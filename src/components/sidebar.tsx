@@ -8,6 +8,7 @@ import { CommandPalette, useCommandPaletteShortcut } from '@/components/command-
 import { NAV_GROUPS, NavItems } from '@/constants/navigation';
 import { Colors, Fonts, Radius, SidebarWidth, Spacing } from '@/constants/theme';
 import { roleLabels, useClinicSession } from '@/features/session/session-context';
+import { isLocalBackend } from '@/lib/supabase';
 
 const initials = (name: string) =>
   name
@@ -123,7 +124,7 @@ export function Sidebar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           </Text>
         </View>
       </View>
-      <Text style={styles.footer}>Demo sürüm · v2.0</Text>
+      <Text style={styles.footer}>{isLocalBackend ? 'Demo sürüm · v2.0' : 'v2.0'}</Text>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </View>

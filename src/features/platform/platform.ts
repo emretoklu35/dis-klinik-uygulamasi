@@ -42,9 +42,18 @@ export type NewClinicInput = {
   chairs: number;
   plan: string;
   trialDays: number;
+  /** Deneme/demo için içine sahte hastalar, randevular, fiyatlar ve stok konur. */
+  sampleData: boolean;
 };
 
-export type NewClinicResult = { clinicId: string; newAccount: boolean; mailSent: boolean };
+export type NewClinicResult = {
+  clinicId: string;
+  newAccount: boolean;
+  mailSent: boolean;
+  sampleAdded?: boolean;
+};
+
+export type DeleteClinicResult = { files: number; fileErrors: number; accounts: number };
 
 type PlanRow = Database['public']['Tables']['plans']['Row'];
 
@@ -161,6 +170,15 @@ export const platformRepository = {
     );
     if (!data.clinicId) throw new Error('Klinik açılamadı.');
     return data;
+  },
+
+  /** Kliniği tüm verisi, dosyaları ve yalnızca ona bağlı hesaplarla siler. Geri alınamaz. */
+  async remove(clinicId: string, confirmName: string): Promise<DeleteClinicResult> {
+    return invokeFunction<DeleteClinicResult>(
+      'admin-delete-clinic',
+      { clinicId, confirmName },
+      'Klinik silinemedi. Sunucuya ulaşılabildiğinden emin olun.',
+    );
   },
 
   async setSuspended(clinicId: string, suspend: boolean, note?: string) {

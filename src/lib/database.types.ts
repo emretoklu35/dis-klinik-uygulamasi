@@ -1987,6 +1987,9 @@ isOneToOne: false
 "claim_device_pairing":
 { Args: { "p_code": string,"p_user": string }; Returns: string
                            },
+"clear_sample_data":
+{ Args: { "p_clinic": string }; Returns: number
+                           },
 "clinic_activity":
 { Args: { "p_clinic": string,"p_since": string,"p_until": string }; Returns: {
               "actor_user_id": string | null,
@@ -2137,6 +2140,14 @@ isOneToOne: false
               "commission": number,"commission_rate": number,"lab": number,"material": number,"material_unpriced": boolean,"procedure": string,"profit": number,"revenue": number,"status": Database["public"]['Enums']["treatment_status"],"tooth": string,"treatment_id": string
             }[]
                            },
+"platform_add_sample_data":
+{ Args: { "p_clinic": string }; Returns: undefined
+                           },
+"platform_clinic_files":
+{ Args: { "p_clinic": string }; Returns: {
+              "bucket": string,"path": string
+            }[]
+                           },
 "platform_clinics":
 { Args: Record<PropertyKey, never>; Returns: {
               "appointments_30d": number,"created_at": string,"id": string,"last_activity": string,"members": number,"name": string,"note": string,"owner_email": string,"owner_name": string,"patients": number,"subscription": Json,"suspended_at": string,"suspended_note": string
@@ -2144,6 +2155,9 @@ isOneToOne: false
                            },
 "platform_create_clinic":
 { Args: { "p_chairs": number,"p_name": string,"p_owner_is_doctor": boolean,"p_owner_name": string,"p_owner_user": string,"p_plan": string,"p_trial_days": number }; Returns: string
+                           },
+"platform_delete_clinic":
+{ Args: { "p_clinic": string,"p_confirm_name": string }; Returns: (string)[]
                            },
 "platform_payments":
 { Args: { "p_clinic": string }; Returns: {
@@ -2252,6 +2266,9 @@ isOneToOne: false
                            },
 "revoke_device":
 { Args: { "p_member": string }; Returns: undefined
+                           },
+"sample_data_count":
+{ Args: { "p_clinic": string }; Returns: number
                            },
 "save_doctor_plan":
 { Args: { "p_break_end": string,"p_break_start": string,"p_clinic": string,"p_default_chair": string,"p_hours": Json,"p_member": string }; Returns: undefined

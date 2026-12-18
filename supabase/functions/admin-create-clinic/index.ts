@@ -4,7 +4,8 @@
 // Yalnızca platform yöneticisi çağırabilir (oturumundaki JWT ile is_platform_admin denetlenir).
 //   1) Sahibin e-postasıyla hesap yoksa şifresiz bir hesap açar (kayıt olma kapalı kalır),
 //   2) platform_create_clinic ile kliniği, sahibi ve koltukları oluşturur,
-//   3) sahibe "şifre belirleme" kodunu e-postayla gönderir; sahip uygulamadaki
+//   3) istenirse içine örnek veriler koyar (deneme/demo klinikleri için),
+//   4) sahibe "hoş geldiniz" e-postasıyla şifre belirleme kodunu gönderir; sahip uygulamadaki
 //      "Şifremi unuttum" ekranında kodu girip şifresini belirler.
 // Sunucu anahtarı (service role) yalnızca burada kullanılır; uygulamaya gitmez.
 // =============================================================================
@@ -29,7 +30,11 @@ type Body = {
   chairs?: number;
   plan?: string;
   trialDays?: number;
+  sampleData?: boolean;
 };
+
+// Şifre e-postası şablonu bu alanlar doluysa "hoş geldiniz" metniyle gider (bkz. templates/recovery.html)
+type Welcome = { welcome_clinic: string | null; welcome_trial_days: number | null; welcome_sample: boolean | null };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -74,8 +79,17 @@ Deno.serve(async (req) => {
   if (lookupError) return json({ error: 'Sunucu hatası. Tekrar deneyin.' }, 500);
   let userId = existing as string | null;
   let created = false;
+  const welcome: Welcome = {
+    welcome_clinic: clinicName,
+    welcome_trial_days: trialDays > 0 ? trialDays : null,
+    welcome_sample: b.sampleData ? true : null,
+  };
   if (!userId) {
-    const { data, error } = await admin.auth.admin.createUser({ email: ownerEmail, email_confirm: true });
+    const { data, error } = await admin.auth.admin.createUser({
+      email: ownerEmail,
+      email_confirm: true,
+      user_metadata: welcome,
+    });
     if (error || !data.user) return json({ error: 'Sahibin hesabı açılamadı.' }, 500);
     userId = data.user.id;
     created = true;
@@ -95,15 +109,30 @@ Deno.serve(async (req) => {
     return json({ error: createError.message || 'Klinik açılamadı.' }, 400);
   }
 
-  // Şifre belirleme kodu (Şifremi unuttum e-postası). Gönderilemezse klinik yine açıktır.
+  // Örnek veriler. Eklenemezse klinik yine açıktır (boş başlar).
+  let sampleAdded = false;
+  if (b.sampleData) {
+    const { error: sampleError } = await admin.rpc('platform_add_sample_data', { p_clinic: clinicId });
+    sampleAdded = !sampleError;
+    if (sampleError) welcome.welcome_sample = null;
+  }
+
+  // Hoş geldiniz + şifre belirleme kodu (Şifremi unuttum e-postası). Gönderilemezse klinik yine açıktır.
   let mailSent = true;
   if (created) {
+    if (b.sampleData && !sampleAdded) {
+      await admin.auth.admin.updateUserById(userId, { user_metadata: welcome });
+    }
     const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { error: mailError } = await anon.auth.resetPasswordForEmail(ownerEmail);
     mailSent = !mailError;
+    // Sonraki "Şifremi unuttum" e-postaları normal metinle gitsin
+    await admin.auth.admin.updateUserById(userId, {
+      user_metadata: { welcome_clinic: null, welcome_trial_days: null, welcome_sample: null },
+    });
   }
 
-  return json({ clinicId, newAccount: created, mailSent });
+  return json({ clinicId, newAccount: created, mailSent, sampleAdded });
 });

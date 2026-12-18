@@ -261,9 +261,10 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 # Şifre yenileme: bağlantı yerine 6 haneli kod gönderilir (uygulama kodu kendisi doğrular;
-# telefonda ve webde derin bağlantı gerekmez). Bulutta aynı şablon panelden girilmeli.
+# telefonda ve webde derin bağlantı gerekmez). Yeni açılan kliniğin sahibine aynı e-posta
+# "hoş geldiniz" metniyle gider (admin-create-clinic, kullanıcı bilgisine welcome_* yazar).
 [auth.email.template.recovery]
-subject = "Dentumi şifre kodunuz"
+subject = "{{ if .Data.welcome_clinic }}Dentumi'ye hoş geldiniz{{ else }}Dentumi şifre kodunuz{{ end }}"
 content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template

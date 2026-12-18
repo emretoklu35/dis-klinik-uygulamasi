@@ -42,6 +42,7 @@ import { PhotoViewer } from '@/features/team/photo-viewer';
 import { useMemberPhoto } from '@/features/team/photos';
 import { FROM_HOME } from '@/hooks/use-home-back';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
+import { isLocalBackend } from '@/lib/supabase';
 import {
   addDays,
   formatDayLong,
@@ -595,7 +596,9 @@ export default function HomeScreen() {
             <MediaHomeCard />
           </View>
 
-          <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          {isLocalBackend ? (
+            <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

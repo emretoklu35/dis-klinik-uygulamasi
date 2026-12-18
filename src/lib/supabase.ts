@@ -23,6 +23,12 @@ export const supabaseConfigError =
       : null;
 
 /**
+ * Uygulama yereldeki (sahte demo verili) veritabanına mı bağlı? Bulutta (canlı) false.
+ * "Bu ekrandaki tüm bilgiler sahte demo verisidir" uyarısı yalnızca bu durumda gösterilir.
+ */
+export const isLocalBackend = /\/\/(127\.0\.0\.1|localhost)(?=[:/]|$)/.test(rawUrl ?? 'http://127.0.0.1');
+
+/**
  * Yerel geliştirmede adres 127.0.0.1 ise, telefon/emülatör kendi kendine bağlanmaya
  * çalışır. Bu durumda Expo geliştirme sunucusunun (bilgisayarın) adresi kullanılır.
  */

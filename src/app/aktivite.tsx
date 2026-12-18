@@ -24,6 +24,7 @@ import {
 } from '@/features/activity/activity';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 import { addDays, formatDayLong, todayKey } from '@/lib/dates';
+import { isLocalBackend } from '@/lib/supabase';
 
 function initials(name: string) {
   return name
@@ -243,7 +244,9 @@ export default function ActivityScreen() {
               />
             </View>
           ) : null}
-          <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          {isLocalBackend ? (
+            <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

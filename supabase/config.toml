@@ -446,3 +446,29 @@ enabled = true
 # Fonksiyon yalnızca geçerli, süresi dolmamış, tek kullanımlık bir eşleştirme koduyla çalışır.
 [functions.pair-device]
 verify_jwt = false
+
+# ----------------------------------------------------------------------------
+# Bulut (canlı) proje: dentumi, Frankfurt. `npx supabase config push` bu projeye
+# yukarıdaki ayarları, burada yazılanlar öncelikli olmak üzere gönderir.
+# Yalnızca yerel geliştirmeye özgü değerler burada bulut için düzeltilir.
+# ----------------------------------------------------------------------------
+[remotes.dentumi]
+project_id = "tzzmrzhccsdhcpyxgqur"
+
+# Web yayını (Cloudflare Pages). Alan adı alınınca buraya eklenecek.
+[remotes.dentumi.auth]
+site_url = "https://dentumi.pages.dev"
+additional_redirect_urls = ["https://dentumi.pages.dev/**"]
+
+# Aynı kişiye en sık dakikada bir e-posta (yerelde 1 sn; bulutta kötüye kullanıma açık)
+[remotes.dentumi.auth.email]
+max_frequency = "1m0s"
+
+# Bağlantı havuzu: Nano sunucunun kendi değerleri korunur
+[remotes.dentumi.db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+# Vektör depolama kullanılmıyor
+[remotes.dentumi.storage.vector]
+enabled = false

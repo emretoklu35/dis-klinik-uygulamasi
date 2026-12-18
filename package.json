@@ -54,6 +54,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "build:web": "node scripts/web-build.mjs",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "db:start": "PATH=\"$PATH:$HOME/.docker/bin\" supabase start",

@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
+import { isLocalBackend } from '@/lib/supabase';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -70,7 +71,7 @@ export function Screen({
               {headerRight}
             </View>
           ) : null}
-          <DemoNotice />
+          {isLocalBackend ? <DemoNotice /> : null}
           {children}
         </View>
       </ScrollView>

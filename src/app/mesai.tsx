@@ -31,6 +31,7 @@ import {
 import { QrScanner } from '@/features/attendance/scanner';
 import { useClinicSession } from '@/features/session/session-context';
 import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
+import { isLocalBackend } from '@/lib/supabase';
 import {
   addDays,
   formatDateInput,
@@ -598,7 +599,9 @@ export default function AttendanceScreen() {
           ) : null}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          {isLocalBackend ? (
+            <Text style={styles.demo}>Bu ekrandaki tüm bilgiler sahte demo verisidir.</Text>
+          ) : null}
         </View>
       </ScrollView>
 

@@ -659,7 +659,7 @@ export function TreatmentPlansTab({
                       {progress}
                       <View style={styles.planCardFoot}>
                         {showMoney ? (
-                          <Text style={styles.sub}>
+                          <Text style={[styles.sub, styles.planCardTotals]}>
                             Planlanan {formatTL(sum(items))} · Tamamlanan {formatTL(sum(completed))}
                           </Text>
                         ) : (
@@ -682,7 +682,7 @@ export function TreatmentPlansTab({
         <Card
           title={openPlan.title}
           action={
-            <View style={styles.iconActions}>
+            <View style={styles.openPlanActions}>
               {canDiscount && !openPlan.lockedAt && !discounting && discountable.length > 0 ? (
                 <Button
                   label="İndirim"
@@ -1072,6 +1072,16 @@ const styles = StyleSheet.create({
   cActions: { width: 124 },
   planTitle: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.primary },
   iconActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  // Açık planın başlık düğmeleri: dar ekranda alt satıra iner, ekran dışına taşmaz
+  openPlanActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+    marginLeft: Spacing.sm,
+  },
   iconButton: { padding: 6, borderRadius: Radius.sm },
   progress: {
     height: 20,
@@ -1095,7 +1105,14 @@ const styles = StyleSheet.create({
   },
   planCard: { gap: Spacing.sm, padding: Spacing.sm, borderRadius: Radius.md },
   planCardHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  planCardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  planCardFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  // Dar ekranda tutar yazısı iki satıra iner, simgeler ekran dışına taşmaz
+  planCardTotals: { flexShrink: 1 },
   confirm: {
     gap: Spacing.sm,
     padding: Spacing.md,

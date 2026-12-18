@@ -96,14 +96,14 @@ select lives_ok(
 
 -- ============================ BAŞKA KLİNİK ===================================
 reset role;
-insert into auth.users (id, email) values ('a0000000-0000-4000-8000-000000000009', 'baska@demo.test');
+insert into auth.users (id, email) values ('a0000000-0000-4000-8000-000000000099', 'baska@demo.test');
 insert into public.clinics (id, name) values ('c0000000-0000-4000-8000-000000000009', 'Başka Klinik');
 insert into public.clinic_members (id, clinic_id, user_id, display_name)
-  values ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000009', 'Başka Sahip');
+  values ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000099', 'Başka Sahip');
 insert into public.member_roles (member_id, clinic_id, role)
   values ('b0000000-0000-4000-8000-000000000009', 'c0000000-0000-4000-8000-000000000009', 'sahip');
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000009","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000099","role":"authenticated"}';
 select is_empty('select * from stock_items', 'Başka kliniğin sahibi bu kliniğin stoğunu göremez');
 
 select * from finish();

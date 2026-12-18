@@ -17,7 +17,7 @@ create temp table t_pair (code text);
 grant select on t_code to authenticated, service_role;
 grant select, insert on t_pair to authenticated, service_role;
 insert into auth.users (id, aud, role)
-values ('a0000000-0000-4000-8000-000000000009', 'authenticated', 'authenticated'),
+values ('a0000000-0000-4000-8000-000000000099', 'authenticated', 'authenticated'),
        ('a0000000-0000-4000-8000-00000000000a', 'authenticated', 'authenticated');
 
 -- Resepsiyon bugün içeride olsun (günün saatinden bağımsız; 2 dk tekrar okutma sınırının dışında)
@@ -46,7 +46,7 @@ select throws_ok(
   '42501', null, 'Mesai Ekranı rolü elle bir personele verilemez');
 
 select throws_ok(
-  $$select claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-000000000009')$$,
+  $$select claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-000000000099')$$,
   '42501', null, 'Eşleştirmeyi uygulamadaki kullanıcılar değil, yalnızca sunucu yapar');
 
 -- Sunucu fonksiyonu (Edge Function) service_role ile çağırır
@@ -54,14 +54,14 @@ set local role service_role;
 select throws_ok(
   $$select claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-000000000004')$$,
   '42501', null, 'Personel hesabı tablete dönüştürülemez');
-select is(claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-000000000009'),
+select is(claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-000000000099'),
   'c0000000-0000-4000-8000-000000000001'::uuid, 'Yeni tablet eşleştirme koduyla kliniğe bağlanır');
 select throws_ok(
   $$select claim_device_pairing((select code from t_pair), 'a0000000-0000-4000-8000-00000000000a')$$,
   '23514', null, 'Eşleştirme kodu tek kullanımlıktır');
 set local role authenticated;
 
-set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000009","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000099","role":"authenticated"}';
 select ok((select code from kiosk_current_code()) in (select code from t_code union select prev from t_code),
   'Tablet güncel kodu gösterir');
 select is_empty($$select 1 from patients$$, 'Tablet hasta kayıtlarını göremez');

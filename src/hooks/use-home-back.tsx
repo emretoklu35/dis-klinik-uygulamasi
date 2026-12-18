@@ -14,6 +14,8 @@ import { useIsWideLayout } from '@/hooks/use-is-wide-layout';
 
 /** Hızlı İşlemler bağlantısına eklenen işaret */
 export const FROM_HOME = { geri: 'ana' } as const;
+/** Ayarlar'dan sekme dışı bir ekrana (İzinler) gidilirken eklenen işaret */
+export const FROM_SETTINGS = { geri: 'ayarlar' } as const;
 
 export function useHomeBack() {
   const router = useRouter();
@@ -73,6 +75,13 @@ export function useTabRootBack(always = false) {
   const router = useRouter();
   const isWide = useIsWideLayout();
   const { geri } = useLocalSearchParams<{ geri?: string }>();
+  // Ayarlar'dan açıldıysa (ör. İzinler) ok her genişlikte görünür ve Ayarlar'a döner
+  if (geri === 'ayarlar') {
+    return () => {
+      router.setParams({ geri: undefined });
+      router.navigate('/ayarlar');
+    };
+  }
   if (geri !== 'ana' && (isWide || !always)) return undefined;
   return () => {
     // İşaret silinir; sekmeye alt menüden yeniden girilince ok görünmesin

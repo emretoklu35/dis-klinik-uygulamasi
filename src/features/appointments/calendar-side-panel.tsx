@@ -1,10 +1,9 @@
 /**
- * Takvim yan paneli: online randevu talepleri, bekleme listesi ve
- * seçili günde boşalan saat için bekleme listesine teklif kartı.
+ * Takvim yan paneli: online randevu talepleri ve bekleme listesi.
  */
 
 import { Link, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, Button } from '@/components/ui';
@@ -17,15 +16,7 @@ import {
   type WaitlistEntry,
 } from '@/features/messaging/messaging';
 import { useClinicSession, type ClinicInfo } from '@/features/session/session-context';
-import {
-  addDays,
-  formatDayLong,
-  formatDayShort,
-  minutesToTime,
-  nowLocalDateTime,
-  timeToMinutes,
-  todayKey,
-} from '@/lib/dates';
+import { addDays, formatDayShort, minutesToTime, nowLocalDateTime } from '@/lib/dates';
 
 import { isWorkingDay } from './clinic';
 import { appointmentRepository } from './repository';
@@ -79,7 +70,10 @@ export function CalendarSidePanel({
   day,
   dayAppointments,
   onAppointmentsChanged,
+  initialTab = 'talepler',
 }: {
+  /** Açılışta seçili sekme */
+  initialTab?: 'talepler' | 'bekleme';
   /** Takvimde seçili gün */
   day: string;
   dayAppointments: Appointment[];
@@ -87,14 +81,12 @@ export function CalendarSidePanel({
   onAppointmentsChanged: () => void;
 }) {
   const { can } = useClinicSession();
-  const [tab, setTab] = useState<Tab>('talepler');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const requests = useAppointmentRequests();
   const waitlist = useWaitlist();
 
   return (
     <View style={styles.panel}>
-      <GapFillCard day={day} dayAppointments={dayAppointments} waitlist={waitlist.data} />
-
       <View style={styles.card}>
         <View style={styles.tabs} accessibilityRole="tablist">
           <TabButton
@@ -371,101 +363,6 @@ function WaitlistList({
   );
 }
 
-/** Seçili günde ileri saatte iptal edilmiş ve yeniden doldurulmamış ilk randevu. */
-function firstFreedSlot(day: string, appointments: Appointment[]) {
-  const now = nowLocalDateTime();
-  if (day < todayKey()) return null;
-  const cancelled = appointments
-    .filter((a) => a.status === 'iptal' && a.start > now)
-    .sort((a, b) => a.start.localeCompare(b.start));
-  for (const c of cancelled) {
-    const s = timeToMinutes(c.start.slice(11, 16));
-    const e = s + c.durationMin;
-    const refilled = appointments.some((a) => {
-      if (a.status === 'iptal' || a.chairId !== c.chairId) return false;
-      const as = timeToMinutes(a.start.slice(11, 16));
-      return as < e && as + a.durationMin > s;
-    });
-    if (!refilled) return c;
-  }
-  return null;
-}
-
-function GapFillCard({
-  day,
-  dayAppointments,
-  waitlist,
-}: {
-  day: string;
-  dayAppointments: Appointment[];
-  waitlist: WaitlistEntry[];
-}) {
-  const { clinic, can } = useClinicSession();
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<{ text: string; error?: boolean } | null>(null);
-  const freed = useMemo(() => firstFreedSlot(day, dayAppointments), [day, dayAppointments]);
-
-  if (!freed || waitlist.length === 0) return null;
-  const time = freed.start.slice(11, 16);
-  const patientIds = [...new Set(waitlist.map((w) => w.patientId))];
-
-  const send = async () => {
-    setSending(true);
-    setResult(null);
-    try {
-      const body = `Merhaba {ad}, ${formatDayLong(day)} ${time} için bir randevu boşaldı. İster misiniz? İlk yanıt verene ayrılacaktır.`;
-      const r = await messagingRepository.queue(
-        clinic.id,
-        patientIds,
-        'whatsapp',
-        'bos_saat',
-        body,
-      );
-      setResult({
-        text: `${r.queued} hastaya kuyruğa alındı, ${r.skipped} hastanın izni yok.`,
-      });
-    } catch (e) {
-      setResult({ text: e instanceof Error ? e.message : 'Mesaj kuyruğa alınamadı.', error: true });
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <View style={styles.gapCard}>
-      <Text style={styles.gapEyebrow}>Boşalan saat · {freed.chairName}</Text>
-      <Text style={styles.gapTitle}>
-        <Text style={styles.tabular}>{time}</Text> boşaldı · Bekleme listesinde {patientIds.length}{' '}
-        hasta var
-      </Text>
-      {can('iletisim.yonet') ? (
-        <>
-          <Pressable
-            onPress={send}
-            disabled={sending}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: sending }}
-            style={({ pressed }) => [styles.gapButton, (pressed || sending) && { opacity: 0.8 }]}>
-            {sending ? (
-              <ActivityIndicator color={Colors.ink} />
-            ) : (
-              <Text style={styles.gapButtonText}>WhatsApp ile teklif gönder</Text>
-            )}
-          </Pressable>
-          {result ? (
-            <Text style={[styles.gapResult, result.error && { color: '#FCA5A5' }]}>
-              {result.text}
-            </Text>
-          ) : null}
-          <Text style={styles.gapNote}>
-            WhatsApp sağlayıcısı henüz bağlı değil; mesajlar gönderim kuyruğunda bekler.
-          </Text>
-        </>
-      ) : null}
-    </View>
-  );
-}
-
 function Notice({ text, error = false }: { text: string; error?: boolean }) {
   return (
     <View style={[styles.notice, error && styles.noticeError]}>
@@ -538,31 +435,5 @@ const styles = StyleSheet.create({
   },
   noticeError: { backgroundColor: Colors.dangerSoft },
   noticeText: { fontSize: 13, color: Colors.primaryDeep },
-  gapCard: {
-    backgroundColor: Colors.ink,
-    borderRadius: 14,
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  gapEyebrow: {
-    fontSize: 12,
-    fontFamily: Fonts.bodySemi,
-    color: Colors.mint,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  gapTitle: { fontSize: 17, fontFamily: Fonts.headingSemi, color: '#FFFFFF', lineHeight: 23 },
   tabular: { fontVariant: ['tabular-nums'] },
-  gapButton: {
-    minHeight: 44,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.mint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-    marginTop: Spacing.xs,
-  },
-  gapButtonText: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.ink },
-  gapResult: { fontSize: 13, color: '#FFFFFF' },
-  gapNote: { fontSize: 12, color: Colors.inkMuted },
 });

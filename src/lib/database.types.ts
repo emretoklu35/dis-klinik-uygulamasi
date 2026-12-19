@@ -333,14 +333,14 @@ isOneToOne: false
                   ]
                 },"clinic_members": {
                   Row: {
-                    "clinic_id": string,"created_at": string,"display_name": string,"id": string,"photo_path": string | null,"status": Database["public"]['Enums']["member_status"],"user_id": string
+                    "calendar_color": number | null,"clinic_id": string,"created_at": string,"display_name": string,"id": string,"photo_path": string | null,"status": Database["public"]['Enums']["member_status"],"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "clinic_id": string,"created_at"?: string,"display_name": string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id": string
+                    "calendar_color"?: number | null,"clinic_id": string,"created_at"?: string,"display_name": string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id": string
                   }
                   Update: {
-                    "clinic_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id"?: string
+                    "calendar_color"?: number | null,"clinic_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"photo_path"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"user_id"?: string
                   }
                   Relationships: [
                     {

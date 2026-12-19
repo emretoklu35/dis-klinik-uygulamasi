@@ -144,6 +144,8 @@ export type ReadySession = {
   roles: ClinicRole[];
   permissions: Set<string>;
   doctors: StaffRef[];
+  /** Hekim üye kimliği → takvim rengi (0–7, paletteki sıra; seçilmediyse yok) */
+  doctorColors: Record<string, number>;
   chairs: StaffRef[];
   /** Hekim üye kimliği → çalışma planı (Ayarlar → Hekim Çalışma Planı) */
   doctorPlans: Record<string, DoctorPlan>;
@@ -232,7 +234,7 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from('member_roles')
-      .select('member_id, clinic_members(display_name, status)')
+      .select('member_id, clinic_members(display_name, status, calendar_color)')
       .eq('clinic_id', c.id)
       .eq('role', 'hekim'),
     supabase
@@ -288,6 +290,11 @@ async function loadClinicSession(userId: string, email: string): Promise<Session
       .filter((d) => d.clinic_members?.status === 'aktif')
       .map((d) => ({ id: d.member_id, name: d.clinic_members!.display_name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+    doctorColors: Object.fromEntries(
+      (doctorRows.data ?? [])
+        .filter((d) => d.clinic_members?.calendar_color != null)
+        .map((d) => [d.member_id, d.clinic_members!.calendar_color!]),
+    ),
     chairs: (chairRows.data ?? []).map((ch) => ({ id: ch.id, name: ch.name })),
     doctorPlans: Object.fromEntries(
       (planRows.data ?? []).map((p) => {

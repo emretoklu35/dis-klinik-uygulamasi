@@ -403,6 +403,14 @@ export const teamRepository = {
     });
     if (error) throw toAppError(error, 'Çalışan bilgileri kaydedilemedi.');
   },
+  /** Hekimin takvim rengi (0–7, paletteki sıra) */
+  async setCalendarColor(memberId: string, color: number) {
+    const { error } = await supabase
+      .from('clinic_members')
+      .update({ calendar_color: color })
+      .eq('id', memberId);
+    if (error) throw toAppError(error, 'Takvim rengi kaydedilemedi.');
+  },
   async setStatus(memberId: string, status: MemberStatus) {
     const { error } = await supabase.from('clinic_members').update({ status }).eq('id', memberId);
     if (error) throw toAppError(error, 'Üyelik durumu değiştirilemedi.');

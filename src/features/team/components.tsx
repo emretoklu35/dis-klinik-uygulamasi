@@ -2,6 +2,7 @@
  * Ekip ekranının parçaları: rehber kartları, doğum günleri, Profilim, kişi kartı, kim ne görür.
  */
 
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -9,7 +10,17 @@ import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 
 import { Badge, Button, Card, Chip, Divider, TextField, type BadgeTone } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
-import { roleLabels, useClinicSession, type ClinicRole } from '@/features/session/session-context';
+import {
+  DOCTOR_PALETTE,
+  DOCTOR_PALETTE_NAMES,
+  doctorColorIndexes,
+} from '@/features/appointments/doctor-colors';
+import {
+  roleLabels,
+  useClinicSession,
+  useSession,
+  type ClinicRole,
+} from '@/features/session/session-context';
 import { formatDateInput, parseDateInput, todayKey } from '@/lib/dates';
 
 import {
@@ -519,6 +530,77 @@ export function TeamList({
 // ----------------------------------------------------------------------------
 type Msg = { ok: boolean; text: string } | null;
 
+/** Hekimin takvimdeki rengi: 8 renkten biri; seçince hemen kaydedilir */
+function CalendarColorPicker({ memberId }: { memberId: string }) {
+  const { doctors, doctorColors } = useClinicSession();
+  const { reload } = useSession();
+  const [saving, setSaving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const idx = doctorColorIndexes(doctors, doctorColors);
+  const current = saving ?? idx.get(memberId) ?? null;
+  // Bu rengi kullanan diğer hekimler
+  const others = (i: number) =>
+    doctors.filter((d) => d.id !== memberId && idx.get(d.id) === i).map((d) => d.name);
+
+  const pick = async (i: number) => {
+    if (i === current) return;
+    setSaving(i);
+    setError(null);
+    try {
+      await teamRepository.setCalendarColor(memberId, i);
+      reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Takvim rengi kaydedilemedi.');
+      setSaving(null);
+    }
+  };
+
+  const shared = current != null ? others(current) : [];
+  return (
+    <View style={{ gap: Spacing.sm }}>
+      <Divider />
+      <Text style={styles.section}>Takvim rengi</Text>
+      <View
+        style={styles.swatches}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Takvim rengi">
+        {DOCTOR_PALETTE.map((c, i) => {
+          const on = i === current;
+          const taken = others(i);
+          return (
+            <Pressable
+              key={i}
+              onPress={() => void pick(i)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${DOCTOR_PALETTE_NAMES[i]}${taken.length ? `, ${taken.join(', ')} kullanıyor` : ''}`}
+              style={styles.swatchHit}>
+              <View
+                style={[
+                  styles.swatch,
+                  { backgroundColor: c.bg, borderColor: on ? c.fg : c.border },
+                  on && styles.swatchOn,
+                ]}>
+                {on ? (
+                  <Ionicons name="checkmark" size={18} color={c.fg} />
+                ) : taken.length ? (
+                  <View style={[styles.swatchDot, { backgroundColor: c.fg }]} />
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.hint}>
+        {shared.length
+          ? `Bu renk ${shared.join(', ')} için de kullanılıyor; takvimde karışmaması için farklı bir renk seçin.`
+          : 'Seçtiğiniz an kaydedilir; randevular takvimde bu renkle görünür. Noktalı renkler başka bir hekimde kullanılıyor.'}
+      </Text>
+      {error ? <Text style={[styles.hint, { color: Colors.danger }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
 export function PersonCard({
   person,
   profile,
@@ -697,6 +779,8 @@ export function PersonCard({
             : 'Yıllık izinde yaş kuralı için (18 yaş ve altı, 50 yaş ve üstü en az 20 gün).'
         }
       />
+      {isDoctor && !passive ? <CalendarColorPicker memberId={person.id} /> : null}
+
       {isDoctor ? (
         <View style={styles.links}>
           <Pressable
@@ -861,6 +945,18 @@ const styles = StyleSheet.create({
   bday: { fontSize: 14, fontFamily: Fonts.bodySemi, color: Colors.primary },
   msg: { fontSize: 13 },
   section: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.textSecondary },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  swatchHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  swatch: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchOn: { borderWidth: 2.5 },
+  swatchDot: { width: 6, height: 6, borderRadius: 3 },
   fieldLabel: { fontSize: 13, fontFamily: Fonts.bodySemi, color: Colors.text },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 4 },

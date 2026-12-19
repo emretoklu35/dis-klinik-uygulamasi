@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
+import { useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -241,23 +242,49 @@ export function TextField({
   style,
   ...inputProps
 }: TextInputProps & { label: string; error?: string; hint?: string; required?: boolean }) {
+  // Şifre alanlarında göz simgesiyle yazılanı göster/gizle
+  const isSecret = !!inputProps.secureTextEntry;
+  const [reveal, setReveal] = useState(false);
+  const input = (
+    <TextInput
+      placeholderTextColor={Colors.textMuted}
+      accessibilityLabel={label}
+      {...inputProps}
+      secureTextEntry={isSecret && !reveal}
+      style={[
+        styles.input,
+        inputProps.multiline && styles.inputMultiline,
+        !!error && styles.inputError,
+        isSecret && styles.inputWithToggle,
+        style,
+      ]}
+    />
+  );
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>
         {label}
         {required ? <Text style={{ color: Colors.danger }}> *</Text> : null}
       </Text>
-      <TextInput
-        placeholderTextColor={Colors.textMuted}
-        accessibilityLabel={label}
-        style={[
-          styles.input,
-          inputProps.multiline && styles.inputMultiline,
-          !!error && styles.inputError,
-          style,
-        ]}
-        {...inputProps}
-      />
+      {isSecret ? (
+        <View style={styles.secretWrap}>
+          {input}
+          <Pressable
+            onPress={() => setReveal((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={reveal ? 'Şifreyi gizle' : 'Şifreyi göster'}
+            hitSlop={4}
+            style={({ pressed }) => [styles.secretToggle, pressed && { opacity: 0.6 }]}>
+            <Ionicons
+              name={reveal ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color={Colors.textSecondary}
+            />
+          </Pressable>
+        </View>
+      ) : (
+        input
+      )}
       {error ? (
         <Text style={styles.fieldError}>{error}</Text>
       ) : hint ? (
@@ -409,6 +436,17 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   inputMultiline: { minHeight: 88, textAlignVertical: 'top' },
+  inputWithToggle: { paddingRight: 48 },
+  secretWrap: { position: 'relative', justifyContent: 'center' },
+  secretToggle: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inputError: { borderColor: Colors.danger },
   fieldError: { fontSize: 13, color: Colors.danger },
   fieldHint: { fontSize: 12, color: Colors.textMuted },

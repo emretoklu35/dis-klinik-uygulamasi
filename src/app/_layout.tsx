@@ -75,6 +75,9 @@ function AppTabs() {
         },
         tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
         sceneStyle: { backgroundColor: Colors.background },
+        // Başka sekmeye geçince sekmenin iç sayfaları kapanır; geri gelince sekmenin ana ekranı
+        // açılır (ör. Hastalar'da en son açık hasta kartı değil, hasta listesi)
+        popToTopOnBlur: true,
       }}>
       {NavItems.map((item) => (
         <Tabs.Screen
